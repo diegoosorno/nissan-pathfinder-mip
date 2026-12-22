@@ -1,0 +1,13 @@
+# Artefactos de compilación de Arduino/PlatformIO
+esp32_mip_emulator/build/
+build/
+*.o
+*.a
+*.elf
+*.map
+*.merged.bin
+
+# Herramientas descargadas (no código)
+jadx/
+__pycache__/
+*.pyc
