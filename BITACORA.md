@@ -132,6 +132,10 @@ mapas/apps).
 # OTA (nota: -a para clave, -p puerto del ESP32)
 & "$env:LOCALAPPDATA\Arduino15\packages\esp32\hardware\esp32\3.3.12\tools\espota.exe" -i 192.168.30.110 -p 8266 -a mip2017 -f "$env:TEMP\opencode\mip_build\esp32_mip_emulator.ino.merged.bin"
 
+# Repositorio remoto
+# https://github.com/diegoosorno/nissan-pathfinder-mip (privado)
+git push origin main
+
 # Estado / log remotos
 Invoke-RestMethod http://192.168.30.110/api/status
 Invoke-RestMethod http://192.168.30.110/api/log
