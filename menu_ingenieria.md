@@ -3,9 +3,19 @@
 Objetivo: desbloquear el head unit Android 2.3.7 (API 10) para instalar mapas
 offline y apps por sideload, sin tocar el módulo piggyback de Android Auto.
 
-> Nota: no existe exploit público documentado específico para el Clarion
-> IT Gen 5. Las vías siguientes son las estándar para head units Android de
-> esa época; se prueban en orden de menor a mayor intrusividad.
+> **Actualización verificada en vivo (2026-12-22):** ya NO es necesario desarmar
+> la unidad ni soldar UART para obtener consola ni instalar apps:
+> - **App Garage → App Garage Settings → Install App from USB** instala paquetes `.epk`
+>   (Android 2.3.7 API 10, Java puro o nativo **`x86` i686**, Intel Atom E660, 2 GB RAM)
+>   cifrados con el certificado público OBU `IT5.YGOMI.COM CA`.
+> - **`pathfinder_inspector/` + `esp32_mip_idf v2.3.0-idf` + `hu_console.py`** ya
+>   dan acceso a shell `/system/bin/sh` por WiFi ↔ ESP32 ↔ Bluetooth SLIP (`:9009<->:9010`).
+> - El kernel ya tiene cargados **`cdc_ether` + `usbnet`**, **`/usr/sbin/connmand`**
+>   y **`/usr/sbin/sshd` en `0.0.0.0:22`** (además de `/system/xbin/su` setuid root y
+>   `busybox`). Un adaptador USB-Ethernet CDC-ECM conecta la HU directamente a la LAN.
+
+> Nota original: las vías siguientes quedan como referencia de contingencia si se
+> necesitara acceso de bajo nivel o recovery físico.
 
 ## 1. Códigos / gestos para menú de servicio o "Factory Settings"
 

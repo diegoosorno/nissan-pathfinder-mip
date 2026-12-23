@@ -5,7 +5,7 @@
 
 #include <stdint.h>
 
-#define FW_VERSION "2.2.0-idf"
+#define FW_VERSION "2.3.0-idf"
 
 struct WifiNetInfo {
   bool     staConnected;

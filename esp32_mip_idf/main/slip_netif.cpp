@@ -714,6 +714,134 @@ static void huProbeTask(void*) {
 }
 
 // ---------------------------------------------------------------------------
+// Puente TCP bidireccional (Rendezvous Bridge) puerto 9009:
+//   - Lado HU:   192.168.0.3:9009 (interfaz SLIP sl0)
+//   - Lado PC:   <IP_WiFi>:9009   (interfaz WiFi STA — conexión saliente desde PC, sin firewall)
+// Cuando ambos extremos conectan (en cualquier orden), el ESP32 puentea bytes
+// en tiempo real para recibir reportes completos o abrir una consola /system/bin/sh.
+// ---------------------------------------------------------------------------
+static int createListenerOnIp(uint32_t ipHostOrder, uint16_t port) {
+  int fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  if (fd < 0) return -1;
+
+  int yes = 1;
+  setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+
+  struct sockaddr_in addr = {};
+  addr.sin_family      = AF_INET;
+  addr.sin_port        = htons(port);
+  addr.sin_addr.s_addr = htonl(ipHostOrder);
+
+  if (bind(fd, (struct sockaddr*)&addr, sizeof(addr)) != 0) {
+    ringLogf("[BRIDGE] bind puerto %u falló (errno=%d)", (unsigned)port, errno);
+    close(fd);
+    return -1;
+  }
+  if (listen(fd, 2) != 0) {
+    close(fd);
+    return -1;
+  }
+  return fd;
+}
+
+static void huBridgeTask(void*) {
+  // Listener en SLIP (192.168.0.3:9009) y listener en todas las interfaces menos SLIP (INADDR_ANY:9010 -> WiFi)
+  // Usamos 9009 en SLIP (para la HU) y 9010 en WiFi (para la PC) para evitar conflicto de bind en LwIP.
+  int huListen = createListenerOnIp((192UL << 24) | (168UL << 16) | (0UL << 8) | 3UL, 9009);
+  int pcListen = createListenerOnIp(INADDR_ANY, 9010);
+
+  ringLogf("[BRIDGE] Puente HU<->PC listo: SLIP 192.168.0.3:9009(%s) <-> WiFi :9010(%s)",
+           huListen >= 0 ? "OK" : "ERR",
+           pcListen >= 0 ? "OK" : "ERR");
+
+  int huFd = -1;
+  int pcFd = -1;
+  static uint8_t buf[512];
+
+  for (;;) {
+    fd_set rfds;
+    FD_ZERO(&rfds);
+    int maxfd = -1;
+
+    if (huListen >= 0) { FD_SET(huListen, &rfds); if (huListen > maxfd) maxfd = huListen; }
+    if (pcListen >= 0) { FD_SET(pcListen, &rfds); if (pcListen > maxfd) maxfd = pcListen; }
+    if (huFd >= 0)     { FD_SET(huFd, &rfds);     if (huFd > maxfd)     maxfd = huFd; }
+    if (pcFd >= 0)     { FD_SET(pcFd, &rfds);     if (pcFd > maxfd)     maxfd = pcFd; }
+
+    if (maxfd < 0) {
+      vTaskDelay(pdMS_TO_TICKS(1000));
+      continue;
+    }
+
+    struct timeval tv = {1, 0};
+    int ready = select(maxfd + 1, &rfds, nullptr, nullptr, &tv);
+    if (ready <= 0) continue;
+
+    // Aceptar conexión entrante de la Pathfinder (SLIP :9009)
+    if (huListen >= 0 && FD_ISSET(huListen, &rfds)) {
+      struct sockaddr_in cli = {};
+      socklen_t clen = sizeof(cli);
+      int nfd = accept(huListen, (struct sockaddr*)&cli, &clen);
+      if (nfd >= 0) {
+        if (huFd >= 0) close(huFd);
+        huFd = nfd;
+        ringLogf("[BRIDGE] Pathfinder conectada a 192.168.0.3:9009 (pc=%s)",
+                 pcFd >= 0 ? "CONECTADA" : "esperando");
+        if (pcFd >= 0) {
+          const char* note = "[ESP32-BRIDGE] Pathfinder conectada al túnel.\n";
+          send(pcFd, note, strlen(note), 0);
+        }
+      }
+    }
+
+    // Aceptar conexión entrante de la PC (WiFi :9010)
+    if (pcListen >= 0 && FD_ISSET(pcListen, &rfds)) {
+      struct sockaddr_in cli = {};
+      socklen_t clen = sizeof(cli);
+      int nfd = accept(pcListen, (struct sockaddr*)&cli, &clen);
+      if (nfd >= 0) {
+        if (pcFd >= 0) close(pcFd);
+        pcFd = nfd;
+        ringLogf("[BRIDGE] PC conectada a WiFi:9010 (hu=%s)",
+                 huFd >= 0 ? "CONECTADA" : "esperando");
+        const char* hello = (huFd >= 0)
+            ? "[ESP32-BRIDGE] Conectado! Pathfinder ya está en línea.\n"
+            : "[ESP32-BRIDGE] Conectado! Esperando a Pathfinder (pulsa ENVIAR A PC o CONSOLA PC)...\n";
+        send(pcFd, hello, strlen(hello), 0);
+      }
+    }
+
+    // Reenviar datos HU -> PC
+    if (huFd >= 0 && FD_ISSET(huFd, &rfds)) {
+      int r = recv(huFd, buf, sizeof(buf), 0);
+      if (r <= 0) {
+        ringLogf("[BRIDGE] Pathfinder cerró conexión :9009");
+        close(huFd);
+        huFd = -1;
+        if (pcFd >= 0) {
+          const char* bye = "\n[ESP32-BRIDGE] Pathfinder cerró la sesión.\n";
+          send(pcFd, bye, strlen(bye), 0);
+        }
+      } else if (pcFd >= 0) {
+        send(pcFd, buf, (size_t)r, 0);
+      }
+    }
+
+    // Reenviar datos PC -> HU
+    if (pcFd >= 0 && FD_ISSET(pcFd, &rfds)) {
+      int r = recv(pcFd, buf, sizeof(buf), 0);
+      if (r <= 0) {
+        ringLogf("[BRIDGE] PC cerró conexión :9010");
+        close(pcFd);
+        pcFd = -1;
+      } else if (huFd >= 0) {
+        send(huFd, buf, (size_t)r, 0);
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // API pública
 // ---------------------------------------------------------------------------
 bool slipNetifStart() {
@@ -730,6 +858,7 @@ bool slipNetifStart() {
 
   ringLogf("[SLIP] Interfaz LwIP sl0 lista en 192.168.0.3/24");
   xTaskCreate(hapServerTask, "hap_srv", 5120, nullptr, 4, nullptr);
+  xTaskCreate(huBridgeTask,  "hu_brg",  4096, nullptr, 4, nullptr);
   return true;
 }
 

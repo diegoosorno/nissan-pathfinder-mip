@@ -3,13 +3,15 @@ esp32_mip_emulator/config.h
 esp32_mip_idf/main/config.h
 .env.local
 
-# Artefactos de compilación de Arduino/PlatformIO/ESP-IDF
+# Artefactos de compilación de Arduino/PlatformIO/ESP-IDF/Android
 esp32_mip_emulator/build/
 esp32_mip_idf/.pio/
 esp32_mip_idf/build/
 esp32_mip_idf/sdkconfig
 esp32_mip_idf/sdkconfig.old
 esp32_mip_idf/sdkconfig.esp32dev
+pathfinder_inspector/build/
+pathfinder_inspector/keystore.ks
 build/
 *.o
 *.a
@@ -17,15 +19,19 @@ build/
 *.map
 *.merged.bin
 
-# Capturas de logs generadas localmente
+# Capturas de logs y volcados generados localmente
 esp32_capturas/
+pathfinder_inspector_report.txt
+pathfinder_live_shell_dump.txt
 
-# Imágenes 1:1 de la SD del HU (varios GB, no subirl al repo)
+# Imágenes 1:1 de la SD del HU (varios GB, no subir al repo)
 sd_backup/
+*.img
 
 # Herramientas descargadas, repos externos clonados y cachés de Python
 jadx/
 nissan-nav-updater/
+appgarage-dash/
 __pycache__/
 *.pyc
 .pytest_cache/

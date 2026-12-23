@@ -1,7 +1,7 @@
 # Bitácora del proyecto — Nissan Pathfinder 2017 (R52) Head Unit
 
 > Registro cronológico de trabajo, decisiones, estado y pendientes.
-> Última actualización: 2026-12-22 17:45 (hora local).
+> Última actualización: 2026-12-22 19:15 (hora local).
 
 ## 1. Objetivo general
 
@@ -202,6 +202,30 @@ mapas/apps).
 - Probar append real en `_TRABAJO.img` (no en master).
 - Actualizar `BITACORA.md` con resultados del scan completo.
 
+### 3.7 Verificación de integración + derivación de fórmula de rejilla (2026-12-22, tarde)
+
+- **Tests de integración del anchor cache (`test_anchor_integration.py`):** 4/4 pasan:
+  1. `load_anchors()` — 9 categorías donantes (bloques 254–279 B) desde `%TEMP%\nc_cat_anchors.pkl`.
+  2. `build_poi_block()` — parcheo de nombre en offset 8 verificado; nombres largos truncados OK.
+  3. `bulk_append_blocks()` dry-run — 3 bloques (797 B) sin modificar el archivo fixture (9,554,616 B intacto).
+  4. `read_ind()` — índice del fixture parseado (`num_blocks=1`, `total_size=9554616`).
+
+- **Fórmula de rejilla de tiles (en derivation):** ground truth de 3 tiles completados:
+  - `B10R0C0R` = Comitán, Chiapas (~16.2°N, ~−92.2°W)
+  - `B10R0C8R` = Puerto Escondido, Oaxaca (~15.8°N, ~−97.1°W)
+  - `B18R0C0R` = Península de Yucatán (~19°N, ~−90°W)
+  - `B28R0E0R` = Ensenada, Baja California (~32°N, ~−116.5°W) [geo por nombre de calle]
+
+  Script v1 (`derive_grid_formula.py`) descartado: escaneo byte-por-byte de `\x58` era
+  lento en tiles de 148 MB. Script v2 (`derive_grid_v2.py`) usa `lib/mapal.py`:
+  `find_records()` (magic `\x58\x85`) + `_decompress()` (límite 8 KB) + parseo del header
+  de 44 B + nodos FROM/TO en vtx[29]/vtx[30] → bounding box real por tile.
+
+  Candidatas de fórmula para latitud (B campo hex): `lat_base = B×0.75 + 4` o
+  `lat_base = B×0.6 + 6` — pendiente confirmar con coordenadas reales extraídas.
+  Para longitud: `lon_base = 52 − 12×R − (5 si S='8')` encaja con las 4 ground truths
+  (R=0xC→−92/−97°W, R=0xE→−116°W) pero requiere validación con bbox real.
+
 - Búsqueda web (GitHub API) encontró **`dpitek/nissan-nav-updater`** (Python, activo,
   último push 2026-12-19): actualiza mapas de SD de navegación Nissan/Infiniti
   CLA-NAVI06-01 con datos OSM gratis (Overpass API). Clonado en
@@ -227,27 +251,84 @@ mapas/apps).
   4. Repo sin licencia explícita (`license: null`) → uso personal/adaptación;
      considerar contactar al autor antes de redistribuir.
 
-## 4. Estado ACTUAL (2026-12-22)
+### 3.8 Estructura HOUSE001 + OBJCT001 decodificada (2026-12-22, noche)
 
-- **ESP32 (`esp32_mip_idf`, `v2.2.0-idf`, IP configurada en `config.h` local):** emulador de Smartphone
-  ESP-IDF 5.3.1 (PlatformIO) verificado en vivo en el garage con **emparejamiento SSP**,
-  **reconexión automática HFP + A2DP + RFCOMM `"MIP"`** (`handle=129`, SDP `handle=65540`)
-  y **túnel IPv4 SLIP LwIP (`sl0`, `192.168.0.3/24`)** activo (`~52 KB` heap libre).
-- **Protocolo real de la Pathfinder confirmado en vivo:**
-  - El HU se identifica como **`DENSO_SD`** (`headUnitSerialNumber: "<HU_SERIAL>"`,
-    `vehicleMake: 1`) y usa **SLIP RFC 1055 (`0xC0`) + TCP/IP** (NO HMSP binario).
-  - La HU toma IP **`192.168.0.2`** y envía por proxy interno (`Host: localhost:6060`):
-    - `POST /hap/api/1.0/headUnitInformation` → `200 OK`
-    - `GET /hap/api/1.0/handsetProfile` → `200 OK` (`hapPlatformVersion: "24.0.10"`, `oemAppVersion: "1.5.0"`)
-  - **Sondeo de puertos (`POST /api/hu/probe`)** sobre `192.168.0.2`: todos los puertos
-    (`22, 23, 80, 443, 5555, 6060, 8080, 8081, 8090, 9000`) dieron `timeout` (firewall
-    `DROP` en la interfaz SLIP de la HU).
-  - **Conclusión sobre el vector BT/MIP:** el canal RFCOMM `"MIP"` + SLIP + HAP funciona
-    end-to-end, pero `Online Search` y `App Garage → Vehicle Apps Manager` dependen del
-    backend descontinuado de Airbiquity (`*.viaaq.com`, HTTPS con *certificate pinning*
-    en el firmware), y el firewall de `192.168.0.2` bloquea puertos entrantes. Por ello,
-    para shell root / sideload / mapas el camino con mayor retorno pasa a **menú de
-    ingeniería / USB-Ethernet / UART** y **actualización OSM de la SD (`CLA-NAVI06-01`)**.
+Análisis de muestras de la SD (`sdhdr\`: `B1810C17.DAT`, `B1900C07.DAT`,
+`OBJCTIDX.DAT`, `0000001L.DAT`) con `analyze_objct_house.py` + `decode_house001.py`:
+
+- **HOUSE001 (direcciones, 170 archivos `B{lat}C{lon}.DAT`):**
+  - Header UTF-16 (0x0000–0x2200): `CLARION` / `ZENRIN` / `CLA-NAVI06-01` /
+    `FORMAT VERSION X08-03-00` / `DATA VERSION 15/02/09/01` / `V06.00.00` /
+    `NAVTEQ 14Q4` — mismo patrón que POINT001.
+  - A partir de `0x2200`: streams zlib (`58 85`) de ~100–200 B cada uno; cada stream
+    descomprimido = cabecera 4 B (`8C xx 9F yy`) + campos u16 + **nombres de lugares
+    en ASCII** (`SAN CARALAMPIO MONTE PALIDO`, `TENAM PUENTE`, `FRANCISCO SARABIA`…)
+    + **coordenadas tile-relative** (p.ej. `40 3D FF FF` → 0x3D40 = 15680 →
+    lat_rel/65536 = 0.2393°) — mismo encoding u16 BE /65536 que MAPAL/POINT.
+  - Consecuencia: agregar direcciones OSM = insertar streams con nombre+coords;
+    el `.ind`/índice de streams debe crecer en paralelo.
+
+- **OBJCT001 (POIs gráficos, 1,578 archivos):**
+  - `OBJCTIDX.DAT` (68,808 B): header `00 00 00 08` (formato v8) + totales
+    (`00 00 6E F4` / `00 00 6E FC`) + entradas repetitivas de 8 B con marcador
+    `8C xx 9F yy` (misma familia de marcadores que HOUSE001) + valor.
+  - Objetos `00\|01\NNNNNNN{L|M|S}.DAT` (p.ej. `0000001L.DAT`, 90,516 B):
+    sin streams zlib — datos crudos. Estructura observada: encabezado de conteos
+    (u32 LE: `04`, `1E`, pares `(1, offset)`), bloques de ~0x4C B con patrón
+    `00 00 04 00 01 00 00 00 01 00 00 00` + relleno + `10 27`, y al final
+    **registros de 12 B `[u32 lat_rel, u32 lon_rel, u16 tipo, u16]`** con
+    coordenadas tile-relative (p.ej. `9A 2E 00 00 / 42 BC 00 00` →
+    0.1820° / 0.7354°) → mismos puntos que pueden generarse desde OSM.
+  - Los sufijos `L/M/S` sugieren 3 tamaños/clases de objeto (Large/Medium/Small).
+
+- **Plan de adaptación de updaters (siguiente paso):**
+  1. `update_pois.py` ya cubre `REFER001/POINT001` (dry-run OK, 460 POIs Ensenada).
+  2. Nuevo `update_house.py` → streams de direcciones en `HOUSE001/B{lat}C{lon}.DAT`
+     (naming + record format ya documentados arriba).
+  3. Nuevo `update_objct.py` → puntos en `OBJCT001` (índice + objetos); requiere
+     confirmar el campo `tipo` (categoría) antes de escribir.
+  4. `update_dealers.py` del repo apunta a `REFER002/POINT047` (layout EE.UU. Q60)
+     → **no aplica** a nuestra SD México (no existe `REFER002`); se omite o se
+     re-apunta a `OBJCT001`.
+
+## 4. Estado ACTUAL (2026-12-22 — HITO MAYOR ALCANZADO)
+
+- **Ejecución nativa de apps Android 2.3.7 vía USB (`App Garage` → `.epk`) VERIFICADA EN VIVO:**
+  - En *App Garage Settings* se descubrió **`Install App from USB`**; se validó que la
+    Pathfinder 2017 (`DENSO_SD`, IT Gen 5) usa el mismo certificado OBU público
+    **`IT5.YGOMI.COM CA`** (`bugjosh/appgarage-dash`, `tools/epk_tool.py`).
+  - **`AppGarage Dash v1.1` (`.epk`)** instalado y probado en vivo desde USB FAT32: muestra
+    temperaturas y presión de aceite reales desde el CAN-bus (`Ygomi`) sin dongle OBD-II.
+  - **`Pathfinder Inspector v1.1`** (`pathfinder_inspector/`, compilado desde cero en Java
+    puro API 10) instalado y ejecutado en vivo en la pantalla OEM.
+- **Puente bidireccional ESP32 (`v2.3.0-idf`) + Consola remota Linux EN VIVO VERIFICADA:**
+  - `esp32_mip_idf v2.3.0-idf` añade un puente TCP *rendezvous* (`SLIP 192.168.0.3:9009`
+    ↔ `WiFi :9010`, 100% saliente desde la PC con `hu_console.py`, sin abrir firewall).
+  - Desde `Pathfinder Inspector v1.1` → `CONSOLA PC` se obtuvo **shell interactivo
+    `/system/bin/sh` en vivo** y volcado completo de 30.9 KB del sistema.
+- **Arquitectura real del Head Unit (verificada en vivo desde el shell):**
+  - **CPU:** Intel Atom E660 (`GenuineIntel`, `i686 / x86`, 1.30 GHz, 1 core / 2 threads HT).
+  - **RAM:** **2 GB** (`2,037 MB` totales, **`1.15 GB` libres**).
+  - **Kernel:** `Linux 2.6.37.6-35.1_DLK0040-android-intel-crossville_lapis-fastboot` (SMP, `i686`).
+  - **Diseño dual:** Host Linux `systemd` (PID 1: `navi_ps`, `audio_ps`, `camera_ps`,
+    `display_ps`, `hmictrl_proc`, `slattach`, **`/usr/sbin/sshd`** en `0.0.0.0:22`,
+    **`/usr/sbin/connmand`**, `wpa_supplicant`) + contenedor `chroot` Android **2.3.7.0206**
+    (`generic_x86-eng`, `ro.secure=0`, `test-keys`, PID 2147 `/init` → `zygote` → `ivi_server`).
+  - **Acceso y utilidades de fábrica:** `/system/xbin/su` (`-rwsr-sr-x root root`),
+    `/system/xbin/busybox`, `ssh`, `scp`, `telnet`, `nc`, `tcpdump`, `sqlite3`, `iptables`,
+    `dhcpcd`, `curl`, `gdbserver`, `pm`, `am`, `logcat`. (`adbd` no viene arrancado.)
+  - **Red interna y drivers USB:**
+    - Interfaces activas: `lo` (`127.0.0.1`), `navi0` (`169.254.10.1`), `audio0`
+      (`169.254.11.1`), `sl0` (`192.168.0.2` ↔ ESP32 `192.168.0.3`).
+    - Drivers USB ya cargados en kernel: **`cdc_ether` + `usbnet`** (listos para adaptador
+      USB-Ethernet CDC-ECM plug-and-play con DHCP vía `connmand`), `cdc_acm`, `usbserial`,
+      `usb-storage`.
+    - Montaje USB FAT32: `/dev/sdb1` en `/data/system/tmp/sdb1` (`fmask=0022`, `root:root`).
+- **Protocolo BT/MIP (`DENSO_SD`) también verificado end-to-end:**
+  - `POST /hap/api/1.0/headUnitInformation` (`headUnitType: "DENSO_SD"`, `vehicleMake: 1`)
+    y `GET /hap/api/1.0/handsetProfile` vía proxy interno `Host: localhost:6060` sobre
+    SLIP (`slattach`). `sl0` tiene `iptables DROP` en conexiones entrantes, pero permite
+    conexiones TCP salientes desde apps Android hacia `192.168.0.3` (base del puente `:9009`).
 
 ## 5. Problemas encontrados y soluciones
 
@@ -263,40 +344,43 @@ mapas/apps).
 | HU no exponía SPP `0x1101` ni se emparejaba con Arduino | La HU requiere perfil Smartphone (`CoD 0x5A020C`) + HFP AG + A2DP + SDP 128-bit `"MIP"` | Migrado a `esp32_mip_idf/` (ESP-IDF 5.3.1): HFP AT responses, A2DP, SDP `3d92d640-...`, `+9 dBm`, sin ERTM |
 | Tráfico RFCOMM empezaba en `0xC0` en vez de `"HMSP"` | `DENSO_SD` (IT Gen 5) usa SLIP RFC 1055 + TCP/IP (`192.168.0.2 <-> 192.168.0.3`) | Añadido `slip_netif.h/.cpp` en LwIP (`sl0`) + servidor HAP `:8080`/`:8090` + proxy SOCKS4/5 `:1080` |
 | `ESP-IDF` rechazaba espacio en ruta `nissan pathfinder` | CMake de ESP-IDF no soporta espacios en el path del proyecto | `deploy.ps1` crea junction NTFS `%TEMP%\mip_idf` automáticamente |
+| `Pathfinder Inspector` no escribía reporte en USB1 | `/dev/sdb1` monta en `/data/system/tmp/sdb1` con `fmask=0022` (`root:root`) | Puente TCP en ESP32 v2.3.0-idf (`SLIP :9009 <-> WiFi :9010`) + `hu_console.py` (envío directo a PC y shell interactivo) |
+| `hu_console.py` quedaba colgado si el ESP32 reiniciaba al encender ACC | El puerto USB del vehículo corta alimentación al ESP32 al ciclar ACC | Reconectar `hu_console.py` tras encender la camioneta (próximo paso: auto-reconexión) |
 
 ## 6. Pendientes / próximos pasos
 
-1. ~~**Emparejamiento Smartphone + captura MIP en vivo**~~ **HECHO (`v2.2.0-idf`)**:
-   confirmado `DENSO_SD` (`<HU_SERIAL>`), SLIP `192.168.0.2 <-> 192.168.0.3`, HAP `:8080`
-   y firewall entrante `DROP` en `192.168.0.2`.
-2. **PRIORIDAD ALTA — App Garage → `Install App from USB` (`.epk`):**
-   descubierta en *App Garage Settings* de la Pathfinder. Evaluar formato `.epk` +
-   certificado OBU (`bugjosh/appgarage-dash`) desde USB FAT32 para ejecutar apps
-   nativas Android 2.3.7 (sensores CAN-bus `Ygomi` sin dongle OBD-II ni desarme).
-3. **Menú de ingeniería / acceso físico (`menu_ingenieria.md`):** revisar menú de servicio,
-   USB-Ethernet CDC-ECM, UART serie para shell root y `adb tcpip` (sideload API 10).
-4. **Mapas OSM en la copia de trabajo de la SD (`CLA-NAVI06-01`):** portar detección de
-   imagen a Windows en `nissan-nav-updater/` y verificar el bbox geográfico de un tile
-   GMEXN antes de escribir sobre la copia `*_TRABAJO.img`.
-5. ~~**Backup 1:1 de la SD de mapas**~~ **HECHO** (ver §3.4): imagen maestra verificada
-   por SHA-256 + copia de trabajo intactas.
+1. ~~**Emparejamiento Smartphone + captura MIP/SLIP en vivo**~~ **HECHO (`v2.3.0-idf`)**.
+2. ~~**Validar `Install App from USB` (`.epk`) + shell remoto**~~ **HECHO**: `AppGarage Dash v1.1`,
+   `Pathfinder Inspector v1.1` y consola `/system/bin/sh` verificados en vivo (`i686 x86`,
+   2 GB RAM, `sshd`, `su`, `busybox`, `cdc_ether`).
+3. **Siguiente sesión — Red y acceso permanente (solo lectura primero, sin alterar OEM):**
+   - Añadir auto-reconexión a `hu_console.py`.
+   - Inspeccionar (solo lectura) `iptables -L`, `/etc/ssh/sshd_config` y el listado completo
+     de sensores CAN-bus `Ygomi` con `ENVIAR PC`.
+   - Probar un adaptador **USB-Ethernet CDC-ECM** (`cdc_ether`) en el puerto USB de la consola
+     para obtener IP DHCP en la LAN doméstica y acceso directo por SSH (`:22`).
+4. **Dashboard personalizado Pathfinder 2017 (`.epk`):** calibrar sensores propios de R52
+   (VQ35DD / CVT / AWD, unidades métricas °C, km/h, psi).
+5. **Mapas OSM en la copia de trabajo de la SD (`CLA-NAVI06-01`):** finalizar scan de
+   tiles GMEXN y probar append en `*_TRABAJO.img` (nunca en la maestra).
 
 ## 7. Archivos clave del proyecto
 
 | Archivo | Propósito |
 |---------|-----------|
-| `esp32_mip_idf/` | **Firmware principal ESP-IDF 5.3.1 (v2.2.0-idf):** Smartphone BT + SDP MIP 128-bit + SLIP LwIP + HAP + SOCKS4/5 + OTA |
+| `esp32_mip_idf/` | **Firmware principal ESP-IDF 5.3.1 (v2.3.0-idf):** Smartphone BT + SDP MIP 128-bit + SLIP LwIP + HAP + SOCKS4/5 + puente TCP `:9009<->:9010` + OTA |
 | `esp32_mip_idf/main/config.h.example` | Plantilla de credenciales locales (copiar a `main/config.h`, ignorado por Git) |
+| `pathfinder_inspector/` | **App Android 2.3.7 (API 10, Java puro) + `build.ps1`:** diagnóstico de arquitectura, red/USB, sensores CAN `Ygomi`, envío de reporte y consola remota `/system/bin/sh` vía ESP32 |
+| `hu_console.py` | Cliente PC del puente ESP32 `:9010` (receptor automático de reportes + terminal interactiva `/system/bin/sh`) |
 | `esp32_mip_emulator/` | Firmware Arduino legacy (v1.3.0) y parser HMSP modular |
 | `deploy.ps1` | Script unificado de compilación, USB upload y OTA HTTP/UDP (`-Target Idf\|Arduino`) |
 | `backup_sd.ps1` | Backup 1:1 raw de la SD de mapas con verificación SHA-256 |
 | `protocolo_bt_hap.md` | Especificación verificada del protocolo BT/MIP (SLIP + HMSP) |
-| `menu_ingenieria.md` | Checklist menú de ingeniería + sideload |
+| `menu_ingenieria.md` | Checklist menú de ingeniería + notas de acceso x86/SSH/USB-Ethernet |
 | `scan_esp32.py` | Escaneo paralelo de subred (JSON + fallback texto) |
 | `esp32_web_capture.py` | Captura remota incremental del log por HTTP |
 | `esp32_capture.py` | Captura por USB serie (detección automática por `hwid`) |
 | `requirements.txt` | Dependencias Python |
-| `apk_extracted/v138_jadx/sources/` | Código Java descompilado (jadx) |
 | `BITACORA.md` | Este registro |
 
 ## 8. Comandos útiles
