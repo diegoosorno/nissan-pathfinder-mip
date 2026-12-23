@@ -1,7 +1,7 @@
 # Bitácora del proyecto — Nissan Pathfinder 2017 (R52) Head Unit
 
 > Registro cronológico de trabajo, decisiones, estado y pendientes.
-> Última actualización: 2026-12-22 20:25 (hora local).
+> Última actualización: 2026-12-22 20:46 (hora local).
 
 ## 1. Objetivo general
 
@@ -335,7 +335,38 @@ Análisis de muestras de la SD (`sdhdr\`: `B1810C17.DAT`, `B1900C07.DAT`,
     lectura) para `OriginalNissanPathfinderDump.img` con consola `/dev/ttyUSB0` en
     `127.0.0.1:2323` y redirección SSH `127.0.0.1:2222 -> 192.168.3.55:22`.
   - **Seguridad Git:** `esp32_mip_emulator/config.h` purgado del historial completo de
-    la rama `main` (pendiente `git push --force-with-lease origin main`).
+    la rama `main` y sincronizado a `origin/main` (`forced update`).
+
+### 3.9 Rejilla México exacta, fix `.cmp/.ind` real y escritura verificada en `*_TRABAJO.img` (2026-12-22)
+
+- **Hallazgo crítico en `OBJCT001`:** inspección de vértices (`0000001L/M/S.DAT`) confirmó
+  que `OBJCT001` almacena **modelos 3D de monumentos/edificios** (`[i32 x, i32 y, u32 z]`
+  en polígonos rotados por altura + texturas LOD de 32 KB / 8 KB / 2 KB en `hdr[14]`),
+  **no POIs**. Se retiró `objct` de `DEFAULT_STAGES` en `run_update.py` para evitar
+  corromper los 526 modelos 3D.
+- **Fórmula exacta de rejilla México (`GMEXN`, super-malla Zenrin 8×8) en `lib/tiles.py`:**
+  - $\text{lat\_sur} = B \times \frac{2}{3}^\circ$ ($\Delta\text{lat} = \frac{16}{3}^\circ \approx 5.3333^\circ$, `B10`..`B30`).
+  - $\text{lon\_oeste} = 100 - \text{RS}$ ($\Delta\text{lon} = 8.0^\circ$, `C0`..`E0`).
+  - Implementadas `gmexn_tile_name`, `gmexn_tile_base`, `gmexn_tile_bbox`,
+    `gmexn_mapal_tiles`, `gmexn_all_tile_paths` y `gmexn_find_tile_for_coord`,
+    validadas en `tests/test_tiles_mexico.py` contra 21 ciudades mexicanas y los 16
+    tiles reales de la SD (`26/26` tests totales pasando).
+- **Fix crítico de `.DAT.cmp/.ind` real (`lib/refer.py`):** al inspeccionar el
+  `REFER001/POINT001.DAT.ind` real (1,648 B) dentro de `*_TRABAJO.img` se confirmó que
+  es un contenedor Clarion de bloques zlib de 64 KB (`[uncomp_sz, comp_sz, nblocks,
+  block_size]` + tabla de offsets `u32 LE` desde `0x10`). Se corrigieron `read_ind`,
+  `write_ind`, `bulk_append_blocks` (re-trocea solo el último bloque parcial en streams
+  zlib de 64 KB dejando los bloques previos idénticos byte a byte) y `verify_cmp_ind`.
+- **Escritura verificada end-to-end sobre `SD_E_20261222_164804_TRABAJO.img`:**
+  - Nuevo `lib/fat32_img.py` + `run_update.py --img` (con salvaguarda que rechaza
+    escribir en imágenes de solo lectura o sin `TRABAJO`/`WORKING`/`TEST`).
+  - Ejecutado `--stages check,pois,house --region ensenada`:
+    - `REFER001/POINT001.DAT.cmp`: `9,554,616 B → 9,560,012 B` (+460 POIs / +124,156 B
+      descomprimidos en 2 nuevos bloques zlib: 408 → **410 bloques**, todos verificados).
+    - `REFER001/POINT001.DAT.ind`: `1,648 B → 1,656 B` (410 offsets exactos).
+    - `HOUSE001/B1810C17.DAT`: `11,008 B → 11,008 B` (**14/14 streams zlib intactos**).
+    - Verificación post-escritura: **`FAT1 == FAT2` OK** (`6.02 GB` libres); imagen
+      maestra `SD_E_20261222_164804.img` intacta (`IsReadOnly = True`).
 
 ## 4. Estado ACTUAL (2026-12-22 — HITO MAYOR ALCANZADO)
 
@@ -420,22 +451,23 @@ Análisis de muestras de la SD (`sdhdr\`: `B1810C17.DAT`, `B1900C07.DAT`,
 2. ~~**Tests de integración objct/house**~~ **HECHO (`tests/test_objct_house.py`):**
    round-trip verificado sobre sintéticos y muestras reales (`0000001L/S.DAT`,
    `B1810C17.DAT`); suite completa **22/22 pasando**.
-3. **Decodificar esquema `tipo` de OBJCT001:** clúster de códigos tipo
-   existentes + decode del gap `0x904–0x3062` → diseño de mapeo
-   categoría OSM → tipo (hoy el demo usa `DEFAULT_TIPO = 100708` donor);
-   permitir que `update_objct.py` escriba entradas de nombre/atributo junto
-   al registro de coordenadas.
-4. **Fórmula de rejilla México en `lib/tiles.py`:** derivar naming de 17
-   tiles GMEXN desde nombres + límites de región + bboxes
-   (`grid_formula_v3.json`, `tile_bbox_real.json`); actualizar `tile_name` /
-   `tile_base` / `nc_mapal_tiles` / `nc_all_tile_paths` /
-   `find_tile_for_coord`; validación con `geocode_names.py`.
-5. **Prueba en la SD real:** correr `run_update.py` contra `*_TRABAJO.img`
-   (maestra intacta), etapas `check,pois,objct,house`, revisar diff de
-   tamaños y volver a verificar con `verify_fixture_write.py` adaptado.
-6. **En el HU (ruta A en paralelo, no bloqueante):** sideload OsmAnd 1.x/2.x /
-   Sygic 10–13 / Waze 2–3 vía `App Garage` `.epk` o ADB-TCP; validar emparejamiento
-   SDP del ESP32 con la HU cuando se retome la línea de Bluetooth.
+3. ~~**Decodificar esquema `tipo` de OBJCT001**~~ **RESUELTO:** confirmado que
+   `OBJCT001` guarda modelos 3D (`[x, y, z]` + texturas LOD L/M/S), no POIs;
+   excluido de `DEFAULT_STAGES` en `run_update.py`.
+4. ~~**Fórmula de rejilla México en `lib/tiles.py`**~~ **HECHO:** super-malla
+   Zenrin 8×8 (`gmexn_*`) implementada y validada contra 21 ciudades + los 16
+   tiles reales (`tests/test_tiles_mexico.py`, **26/26 tests pasando**).
+5. ~~**Prueba en la imagen de trabajo de la SD (`*_TRABAJO.img`)**~~ **HECHO:**
+   `run_update.py --img sd_backup\SD_E_20261222_164804_TRABAJO.img --stages check,pois,house --region ensenada`
+   ejecutado y verificado (410/410 bloques zlib de `POINT001`, 14/14 streams de
+   `B1810C17.DAT`, `FAT1 == FAT2` OK; maestra solo-lectura intacta).
+6. **Validación física (siguiente paso Ruta C):** grabar `*_TRABAJO.img` en una
+   **microSD/SD secundaria de prueba** (nunca sobreescribir la SD OEM original;
+   verificar si la HU comprueba CID de la SD) y probar búsqueda *Nearby Places*
+   en la Pathfinder. Si la HU valida CID de la SD, evaluar parcheo de la comprobación
+   vía acceso root/SSH en el HU o priorizar Ruta A (app OSM nativa `.epk`).
+7. **En el HU (ruta A en paralelo, no bloqueante):** sideload OsmAnd 1.x/2.x /
+   Sygic 10–13 / Waze 2–3 vía `App Garage` `.epk` o SSH/USB-Ethernet (`cdc_ether`).
 
 ## 7. Archivos clave del proyecto
 
