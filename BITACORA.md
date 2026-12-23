@@ -1,7 +1,7 @@
 # Bitácora del proyecto — Nissan Pathfinder 2017 (R52) Head Unit
 
 > Registro cronológico de trabajo, decisiones, estado y pendientes.
-> Última actualización: 2026-12-22 14:05 (hora local).
+> Última actualización: 2026-12-22 17:45 (hora local).
 
 ## 1. Objetivo general
 
@@ -19,9 +19,9 @@ mapas/apps).
 | Decisión | Detalle |
 |----------|---------|
 | Vía principal de red | Ethernet (adaptador USB↔Ethernet CDC-ECM); WiFi como plan B (drivers difíciles en API 10) |
-| Vector de entrada | Bluetooth SPP/RFCOMM como canal de control separado del HTTPS con pinning |
-| Rol del ESP32 | Modo **cliente/teléfono**: el HU no escanea, espera que el "teléfono" inicie. ESP32 se anuncia como "MIP", conecta por MAC directa al HU `AC:7A:4D:53:C9:CF`, PIN `0000`, reintento automático |
-| Ubicación del ESP32 | Garage, junto al HU (lejos de la laptop). Control/captura remotos vía WiFi 2.4 GHz `Tatooine`, HTTP y OTA |
+| Vector de entrada | Bluetooth RFCOMM (Airbiquity HAP/MIP) como canal de control separado del HTTPS con pinning |
+| Rol del ESP32 | Emulador remoto en el garage (WiFi 2.4 GHz + HTTP + OTA). Actualmente cliente SPP hacia la MAC del HU; pendiente verificar por SDP si el HU requiere servidor RFCOMM con UUID propietario `3d92d640-ad7f-11e0-b780-0002a5d5c51b` |
+| Ubicación del ESP32 | Garage, junto al HU (lejos de la laptop). Control/captura remotos vía WiFi, HTTP y OTA |
 | Sideload | APKs antiguos compatibles con API 10: Google Maps ~7.x, Waze viejo, OsmAnd/OsmDrive old, Sygic viejas |
 | Orden de ataque | 1) desmontar/fotografiar parte trasera → 2) menú de ingeniería con config en USB → 3) UART serie para shell root → `adb tcpip` por Ethernet → 4) instalar APKs old |
 
@@ -31,121 +31,295 @@ mapas/apps).
 - HU identificado: Clarion IT Gen 5, Android 2.3.7 (API 10).
 - Laptop: Intel BT con RFCOMM/PAN y puertos COM7/COM8 (SPP); Python 3.12.10,
   ADB 1.0.41, OpenJDK 17.0.20.1.
-- Instalados `pyserial`, `androguard`; scripts `apk_analysis.py`, `apk_deep.py`
-  ejecutados; informes `apk_report.txt`, `apk_report2.txt`, `apk_deep_report.txt`.
+- Instalados `pyserial`, `androguard` (`requirements.txt`); scripts `apk_analysis.py`,
+  `apk_deep.py` ejecutados; informes `apk_report.txt`, `apk_report2.txt`, `apk_deep_report.txt`.
 
 ### 3.2 Análisis del APK
 - **jadx v1.5.1** (en `jadx/`) descompiló exitosamente el APK v1.3.8.
 - Código Java en `apk_extracted/v138_jadx/sources/`.
 - **Protocolo Bluetooth reconstruido** (ver `protocolo_bt_hap.md`):
-  - Framing HMSP: `int magic "HMSP" + short 0x0101 + int len + short msg_id +
-    short campo3 + short campo4 + short flags + payload + short CRC-16/CCITT-FALSE`.
-  - IDs de mensaje confirmados contra `PanAppManager.handleMessage()` (tabla
-    completa en la bitácora de protocolo).
-  - TCP/IP emulado sobre RFCOMM (MTU 536, TTL 55).
-  - JsonMaker con payloads JSON; assets de certificados BKS en
-    `apk_extracted/v138/assets/certs/` (gateway viaaq.net).
-- **NUEVO (2026-12-22)**: estructura binaria exacta del msg 0x0014
-  `HEAD_UNIT_INFORMATION_INDICATION` confirmada leyendo `f.java` línea 1027
-  (método `k`): payload de **20 bytes binarios** (no JSON):
-  `[0..4]` tipo HU (5 bytes ASCII), `[5..16]` serial (12 bytes),
-  `[17..18]` bitmask templateInfo, `[19]` meterStatus. Detalle en
-  `protocolo_bt_hap.md` sección 3.1.
+  - Framing HMSP: `magic "HMSP"(4) + protoVer 0x0101(2) + payloadLen(4) + msgId(2) +
+    segIndex(2) + segTotal(2) + tranId(2) + payload(N) + CRC-16/CCITT-FALSE(2)`.
+  - Fragmentación verificada en `MspLayer` (`c.java`): MTU = **964 bytes** por segmento.
+  - Handshake de capa de transporte (`c.java:115-131`): `0x8001` → `0x8101 (82 00)`,
+    `0x8002` → `0x8102 (82 00)`, `0x8003` → `0x8103 (vacío)` con mismo `tranId`.
+  - Confirmado que los payloads sobre RFCOMM son **binarios** (no JSON): `0x2001`/`0x2002`
+    son peticiones `HU → App` (`GET_TEXT`/`GET_IMAGE`) y la respuesta de texto `App → HU`
+    es `0x2101` (`8449`).
+  - Estructura binaria exacta del msg `0x0014` (`HEAD_UNIT_INFORMATION_INDICATION`)
+    confirmada en `f.java:1027`: 20 bytes fijos (`huType` 5 B, `huSN` 12 B,
+    `templateInfo` 2 B BE, `meterStatus` 1 B).
+  - TCP/IP emulado sobre RFCOMM (MTU 536, TTL 55); certificados BKS en
+    `apk_extracted/v138/assets/certs/` (gateway `viaaq.net`).
 
 ### 3.3 Firmware ESP32 (emulador MIP)
-- Sketch: `esp32_mip_emulator/esp32_mip_emulator.ino` + `config.h`.
-- Compilado con `arduino-cli` v1.1.1 (`%TEMP%\opencode\arduino-cli-bin\`),
-  core `esp32:esp32@3.3.12`, FQBN `esp32:esp32:esp32:PartitionScheme=huge_app`
-  (sketch ~1.7 MB). Build en `%TEMP%\opencode\mip_build`.
-- **Flasheado inicial por USB (COM4) exitoso**: 1,710,576 bytes, hash OK.
-- Funcionalidad: WiFi STA (`Tatooine`) + AP fallback (`MIP-ESP32`, 192.168.4.1),
-  HTTP server puerto 80 (dashboard + API), ArduinoOTA puerto 8266
-  (clave `mip2017`, hostname `mip-esp32`), stack BT cliente ("MIP", PIN 0000),
-  parser HMSP, log circular por HTTP.
-- **v1.1.1 (2026-12-22)**:
-  - `FW_VERSION` visible en `/api/status` y en el dashboard HTML.
-  - **OTA por HTTP**: `POST /api/firmware` con header `X-Key: mip2017` y el
-    `.bin` en el body (raw u octet-stream). Streaming por chunks vía
-    `server.raw()` (RAW_START/RAW_WRITE/RAW_END) — no buffering el body
-    completo en RAM (merged bin = 4 MB, heap ~250 KB).
-    **Nota WebServer 3.x**: en la ruta raw NO se parsea la query string, por
-    eso la clave va en header `X-Key` (la query `?key=` solo funciona con
-    body multipart). Respaldo si ArduinoOTA (UDP) falla.
-  - Decodificador de `0x0014` en `handleFrame()`: muestra
-    `HU_INFO: tipo=… serial=… templates=0x… meter=…` (payload binario 20 B).
-  - Reintento de conexión BT cada 30 s (antes 15 s) para dejar ventanas HTTP/OTA.
+- **v1.1.1 (2026-12-22):** `FW_VERSION`, OTA HTTP streaming (`POST /api/firmware`),
+  decodificador `0x0014`, reintento BT cada 30 s.
+- **v1.2.0 (2026-12-22 — refactor completo y fixes críticos):**
+  - Modularizado en `hmsp_protocol.h/.cpp`, `ring_log.h`, `web_ui.h`, `config.h.example`
+    y `esp32_mip_emulator.ino`.
+  - **Parser HMSP:** corregido overflow de `uint8_t payloadIdx` (ahora `uint32_t`),
+    eliminado el array de 4 KB en stack (CRC-16 incremental sobre cabecera real + payload),
+    ventana deslizante de 1 byte en `WAIT_MAGIC`, buffer estático sin `malloc`/`free`
+    y `reset()` al desconectar BT.
+  - **Protocolo:** segmentación automática MTU 964 B, `tranId` autoincremental,
+    envío binario hex (`/api/send?id=...&hex=...`), y auto-respuestas activables para
+    `0x8001`–`0x8003`, `0x0001` (`SET_LANGUAGE`) y `0x0012` (`RESUME_APP`).
+  - **Concurrencia:** Bluetooth aislado en tarea FreeRTOS dedicada en **Core 0**;
+    `SerialBT.connect()` ya no bloquea HTTP ni OTA en Core 1. Se añadieron controles
+    `POST /api/bt/{pause,resume,reconnect,autoreply}` y pausa automática durante OTA.
+  - **Log y dashboard:** buffer circular thread-safe con secuencia monotónica (`#seq`),
+    streaming HTTP chunked (`GET /api/log?since=N` + header `X-Log-Last-Seq`),
+    `/api/status.json` y dashboard que respeta el scroll del usuario.
+  - **Seguridad y OTA:** `config.h` retirado del índice de Git (reemplazado por
+    `config.h.example`), `OTA_PASSWORD` ya no se expone en errores 401/404, AP de
+    respaldo protegido con WPA2, manejo de `RAW_ABORTED` y validación de magic byte
+    `0xE9` para impedir flashear `.merged.bin` por error.
+  - **Herramientas:** `deploy.ps1` para compilación/OTA automatizados; corregidos
+    `esp32_web_capture.py` (sin duplicar logs), `esp32_capture.py` (filtro `hwid`),
+    `scan_esp32.py` (subred dinámica + JSON), `apk_deep.py` y `requirements.txt`.
+- **v2.0.1-idf (2026-12-22 — migración a PlatformIO + ESP-IDF 5.3.1 en `esp32_mip_idf/`):**
+  - Emulador completo de Smartphone para pasar el emparejamiento de audio de la HU:
+    **CoD Smartphone `0x5A020C`**, **A2DP Source (`0x110A`)**, **HFP AG (`0x111F`)**,
+    emparejamiento dual **SSP (auto-confirm) + PIN `0000`**, servidor RFCOMM `"MIP"`
+    y **registro SDP propietario de 128 bits (`3d92d640-ad7f-11e0-b780-0002a5d5c51b`)**
+    habilitado con `CONFIG_BT_L2CAP_ENABLED=y` (`BTC_SDP_INCLUDED=TRUE`).
+  - BLE deshabilitado en compilación (`CONFIG_BT_BLE_ENABLED=n`), `RING_LOG_CAPACITY=48`,
+    HTTP + OTA (`esp_http_server` + `esp_ota_ops`) iniciados **antes** de `btMipInit()`
+    y confirmación anti-rollback solo si HTTP arranca correctamente.
+  - Compilado limpio (`1,333,312 B`, 65.6% del slot de 1.93 MB en `partitions.csv`,
+    29.3% RAM estática). `deploy.ps1` usa junction `%TEMP%\mip_idf` para evitar
+    el rechazo de espacios en rutas de ESP-IDF/CMake.
+- **v1.2.3 (2026-12-22 — verificado en hardware real ESP32 + OTA HTTP 100% OK):**
+  - **Particiones OTA (`PartitionScheme=min_spiffs`):** reemplazado `huge_app`
+    (que solo tiene 1 slot de 3 MB sin `ota_1` e impedía cualquier OTA) por
+    `min_spiffs` (dos slots `ota_0` + `ota_1` de 1.96 MB c/u; el sketch de 1.67 MB
+    ocupa 85% del slot).
+  - **Optimización de RAM (`~49 KB` heap libre al arrancar):** `SerialBT.begin("MIP", true, true)`
+    (`disableBLE=true` → `BT_MODE_CLASSIC_BT`), `ENABLE_MDNS=0` y `ENABLE_ARDUINO_OTA=0`
+    por defecto (activables en `config.h`), `HMSP_MAX_PAYLOAD=1024 B`, `RING_LOG_CAPACITY=80`.
+  - **OTA HTTP en `WebServer` 3.x:** `server.collectHeaders({"X-Key"})`, respuesta
+    en `handleFirmwareComplete()` (evita cabeceras duplicadas) y `deploy.ps1` usa
+    `curl.exe -H "Expect:" --data-binary` (evita bloqueo `Expect: 100-continue` de
+    PowerShell 5.1). Verificado en vivo: **1,674,176 B en 7 s → HTTP 200 → `SW_CPU_RESET`**.
+  - **Streaming `/api/log`:** `Content-Length` exacto línea por línea (evita el
+    cuelgue de terminación chunked en `WebServer` 3.x) y `bt_worker` en Core 1.
 
-## 4. Estado ACTUAL (2026-12-22 ~14:00)
+### 3.4 Backup de la SD de navegación + RE inicial del formato de mapas (2026-12-22)
 
-- ESP32 **en línea** en la red: IP `192.168.30.110`, WiFi `Tatooine`,
-  RSSI -51 dBm. MAC `e4:65:b8:25:2e:80` (ESP32-D0WD-V3 rev 3.1, flash 4 MB).
-- `/api/status` responde: "BT: esperando HU | WiFi: OK | IP: 192.168.30.110".
-- El HU está en modo emparejamiento en el garage; el ESP32 intenta conectarse
-  por RFCOMM cada 30 s ( firmware corregido en proceso de OTA ).
+- **SD identificada:** unidad de mapas Nissan P/N `485-1933-00` (etiqueta de volumen
+  FAT32), 7 969 177 600 B de disco (disk 2, lector USB multi-slot; disk 3 = RAW, slot vacío).
+- **Backup 1:1 ejecutado y VERIFICADO**: imagen maestra cruda
+  `sd_backup\SD_E_20261222_164804.img` (7 758 413 824 B, lectura vía `\\.\E:`,
+  probe `\\.\PHYSICALDRIVE<n>` → acceso denegado → fallback a ruta de volumen),
+  copia de trabajo `..._TRABAJO.img` para ingeniería inversa, metadatos en
+  `..._metadata.txt` y maestra marcada solo-lectura. Verificación: re-lectura
+  completa de la SD con SHA256 idéntico a la maestra
+  (`863e02a11451508482af0ef0852136f4955282b05ce0b579c858f0e85d4bd470`) → **OK**.
+- **Bug corregido en el script:** las asignaciones `$n = $Stream.Read(...)` dentro de
+  los bucles de lectura filtraban el tamaño del bloque al pipeline, convirtiendo el
+  retorno de `Get-StreamHash` en un `Object[]` (`[sizes…, hash]`) y haciendo fallar
+  siempre la comparación `-Verify`. Fix: consumir la asignación en la condición del
+  `while` (`while (($n = $Stream.Read(...)) -gt 0)`) en los 3 bucles + `Select-Object
+  -Last 1` como red de seguridad en la comparación.
+- **Contenido de la SD (2 171 archivos, ~1.65 GB datos + libres):**
+  - `MAPAL001\` — 17 tiles base de mapa (`B18R0C8R.DAT` … hasta 141.9 MB), nomenclatura
+    de rejilla `B<region>R<fila>C<columna>R`.
+  - `OBJCT001\00|01\` — 1 578 archivos de objetos/POI (`0000001L/M/S.DAT` = tamaños L/M/S).
+  - `HOUSE001\` — 170 archivos de nomenclatura/direcciones (`B1810C17.DAT` …).
+  - `REFER001\` — 259 archivos de referencia (`ADDRE*.DAT.cmp`, `POINT*.DAT.cmp`) +
+    índices `.ind`; **`.cmp` = zlib simple** (magic `78 9C`), listados en `CMP.LST`.
+  - `DFRMR001\` — 50 iconos de mobiliario vial en **PNG**.
+  - `NICON001\NICON001.DAT` — banco de iconos de navegación (699 KB).
+  - `SPEECH\` — TTS/VR (Nuance): voces MX/US/CF (paulina, samantha, julie), `.lcf/.tbl/
+    .gid/.hdr` = gramáticas y datos de reconocimiento de voz (no son mapas).
+  - `VER_INFO\DB_INFO.TXT` — `GMEXN-21-102-100`, edición `15-01`, P/N `485193300-001`.
+- **Formato de mapa (Clarion CLA-NAVI06):** todos los `.DAT` de mapa/comparten header de
+  1280 B con campos de texto **UTF-16BE** en registros de 64 B:
+  `CLARION` (vendor) / `ZENRIN` (proveedor de datos) / `CLA-NAVI06-01` (formato) /
+  `FORMAT VERSION X08-03-00` / `DATA VERSION 15/02/09/01` / `V06.00.00` (engine) /
+  `NAVTEQ 14Q4` (fuente cartográfica, Q4-2014; iconos `12Q4`). Relleno `FF` entre campos.
+  Tras el header hay campos binarios (posible bounding box del tile, floats BE).
+- **Implicación para OSM:** formato propietario Zenrin/Clarion sobre datos NAVTEQ →
+  ruta C (conversor propio OSM→CLA-NAVI06) es viable pero costosa; la ruta recomendada
+  sigue siendo **A** (sideload de app OSM-nativa API 10: OsmAnd/Sygic/Waze legacy).
+
+### 3.6 Adaptación del convertidor OSM→CLA-NAVI06 + dry-run exitoso (2026-12-22)
+
+- **Anchor cache construido (`build_anchors.py`):** escaneó `POINT001.DAT.cmp` (408 streams
+  zlib) y extrajo 9 categorías donantes con nombres reales de la SD México:
+  - `restaurant` ← "RESTAURANTE BUFFET CALIFORNIA"
+  - `fast_food` ← "CANTINA EL GALLITO"
+  - `fuel` ← "PEMEX"
+  - `bank` ← "BBVA BANCOMER"
+  - `cafe` ← "CAFE SAN ANTONIO"
+  - `supermarket` ← "ABARROTES 10 DE ENERO"
+  - `convenience` ← "TIENDA DE ROPA ALADO MUEBLERIA"
+  - `pharmacy` ← "FARMACIAS LINDAVISTA"
+  - `hotel` ← "HOTEL POSADA DEL LAGO"
+  
+  Cada donante se guardó como bloque plano `[u32 total_size][u32 record_count=1][name\0][coords_placeholder]`
+  y se cacheó en `%TEMP%\nc_cat_anchors.pkl`.
+
+- **Fixture de dry-run configurado (`fake_card/`):**
+  - Copiado `POINT001.DAT.cmp` (9.5 MB) a `fake_card/REFER001/`.
+  - Creado `POINT001.DAT.ind` mínimo (18,432 B, headers `num_blocks=1`, `total_size=9554616`).
+  - Sembrado cache OSM (`osm_ensenada_pois.json`): 460 POIs de Ensenada/Tecate
+    (bbox 31.75,−116.95,32.75,−116.05) vía Overpass API.
+
+- **`run_update.py` mejorado:** añadido argumento `--card` para especificar ruta explícita
+  de tarjeta (útil para testing con `fake_card/` sin necesidad de montar imagen FAT32).
+
+- **Dry-run ejecutado y exitoso:**
+  ```bash
+  python run_update.py --stages check,pois --dry-run --region ensenada \
+    --card %TEMP%\opencode\fake_card
+  ```
+  - **check:** válida estructura `fake_card/` (1 tile MAPAL, dirs OK).
+  - **pois:** cargó 460 POIs del cache, construyó 460 bloques donantes (restaurant: 160,
+    fast_food: 112, pharmacy: 88, cafe: 44, fuel: 29, bank: 27), mostró que appending
+    a `POINT001.DAT.cmp` funcionaría sin writes reales.
+
+- **Análisis de formato POINT001 confirmado:** trie B+ de Zenrin con 408 streams zlib;
+  nombres en single-byte ASCII (no UTF-16), ordenados alfabéticamente. Los streams 1+
+  contienen las hojas del trie con POIs reales (nombres españoles: ABARROTES, FARMACIAS,
+  PEMEX, OXXO, etc.).
+
+- **Scan de tiles en background (PID 24204):** procesando 17 tiles MAPAL para derivar
+  fórmulas de rejilla geográficas; 3/17 completados hasta ahora (B10R0C0R = Comitán
+  Chiapas, B10R0C8R = Puerto Escondido Oaxaca, B18R0C0R = Yucatán península).
+  Proceso aún corriendo (~835 s CPU hasta el momento).
+
+**Adaptaciones completadas hoy:**
+1. ✅ `build_anchors.py` — extrae categorías donantes de POINT001–POINT033.
+2. ✅ `fake_card/` fixture — POINT001.DAT.cmp/.ind + cache OSM Ensenada.
+3. ✅ `run_update.py --card` — ruta explícita para testing.
+4. ✅ Dry-run verificado — 460 bloques POI listos para append.
+
+**Pendiente para siguiente sesión:**
+- Finalizar scan de 17 tiles → derivar origen geográfico + fórmula `B{hex}R0{X}{S}R`.
+- Adaptar updaters restantes (OBJCT001 tiered, HOUSE001 addresses) a estructura real SD.
+- Probar append real en `_TRABAJO.img` (no en master).
+- Actualizar `BITACORA.md` con resultados del scan completo.
+
+- Búsqueda web (GitHub API) encontró **`dpitek/nissan-nav-updater`** (Python, activo,
+  último push 2026-12-19): actualiza mapas de SD de navegación Nissan/Infiniti
+  CLA-NAVI06-01 con datos OSM gratis (Overpass API). Clonado en
+  `nissan-nav-updater/`.
+- Coincide con nuestro formato: CLA-NAVI06-01 + NAVTEQ 14Q4; probado en Infiniti
+  Q60. Hace: vías en capa de display (`MAPAL001`, registros zlib `58 85` wbits=13),
+  POIs de OSM (`REFER001/POINT047.DAT.cmp` B+ trie), dealers (`REFER002`).
+  NO hace: routing turn-by-turn (`RDSTM001`) ni búsqueda por dirección
+  (`HOUSE001` B-tree) — esas capas no las modifica.
+- **Validado en nuestro entorno:** `python tests\test_tiles.py` + `test_mapal.py`
+  → 18/18 pasan (Python 3.12.10; requiere `PYTHONIOENCODING=utf-8` en consola
+  cp1252 de Windows).
+- **Adaptaciones pendientes para nuestra SD (México GMEXN):**
+  1. `lib/card.py` es macOS (`diskutil`) → portar detección/expulsión a Windows
+     (o trabajar sobre la imagen `*_TRABAJO.img`).
+  2. Fórmulas de tile derivadas de tarjeta EE.UU. (Q60, tiles NC); nuestra SD
+     tiene `B10/B18/B20/B28/B30` × `R C/D/E` × sufijo `0/8` (+`LEV3456R.DAT`),
+     compatible con su regex pero **verificar el origen geográfico** decodificando
+     el bbox del header de un tile antes de escribir.
+  3. Nuestra SD no tiene `REFER002`/`RDSTM001`; tiene `OBJCT001` (POIs),
+     `DRSTR001.DAT`, `MMAIN001.DAT`, `BICON001` → mapear sus updaters a nuestra
+     estructura real.
+  4. Repo sin licencia explícita (`license: null`) → uso personal/adaptación;
+     considerar contactar al autor antes de redistribuir.
+
+## 4. Estado ACTUAL (2026-12-22)
+
+- **ESP32 (`esp32_mip_idf`, `v2.2.0-idf`, IP configurada en `config.h` local):** emulador de Smartphone
+  ESP-IDF 5.3.1 (PlatformIO) verificado en vivo en el garage con **emparejamiento SSP**,
+  **reconexión automática HFP + A2DP + RFCOMM `"MIP"`** (`handle=129`, SDP `handle=65540`)
+  y **túnel IPv4 SLIP LwIP (`sl0`, `192.168.0.3/24`)** activo (`~52 KB` heap libre).
+- **Protocolo real de la Pathfinder confirmado en vivo:**
+  - El HU se identifica como **`DENSO_SD`** (`headUnitSerialNumber: "<HU_SERIAL>"`,
+    `vehicleMake: 1`) y usa **SLIP RFC 1055 (`0xC0`) + TCP/IP** (NO HMSP binario).
+  - La HU toma IP **`192.168.0.2`** y envía por proxy interno (`Host: localhost:6060`):
+    - `POST /hap/api/1.0/headUnitInformation` → `200 OK`
+    - `GET /hap/api/1.0/handsetProfile` → `200 OK` (`hapPlatformVersion: "24.0.10"`, `oemAppVersion: "1.5.0"`)
+  - **Sondeo de puertos (`POST /api/hu/probe`)** sobre `192.168.0.2`: todos los puertos
+    (`22, 23, 80, 443, 5555, 6060, 8080, 8081, 8090, 9000`) dieron `timeout` (firewall
+    `DROP` en la interfaz SLIP de la HU).
+  - **Conclusión sobre el vector BT/MIP:** el canal RFCOMM `"MIP"` + SLIP + HAP funciona
+    end-to-end, pero `Online Search` y `App Garage → Vehicle Apps Manager` dependen del
+    backend descontinuado de Airbiquity (`*.viaaq.com`, HTTPS con *certificate pinning*
+    en el firmware), y el firewall de `192.168.0.2` bloquea puertos entrantes. Por ello,
+    para shell root / sideload / mapas el camino con mayor retorno pasa a **menú de
+    ingeniería / USB-Ethernet / UART** y **actualización OSM de la SD (`CLA-NAVI06-01`)**.
 
 ## 5. Problemas encontrados y soluciones
 
 | Problema | Causa | Solución |
 |----------|-------|----------|
 | ESP32 inalcanzable tras desconectar USB | Alimentación insuficiente / boot loop | Reinicio de alimentación (desconectar/reconectar USB del auto) |
-| `/api/log` y `/api/status` timeout intermitente | `connectToHU()` bloqueaba el loop (READY_TIMEOUT ~10-20 s por intento, sin ventanas libres) | Firmware corregido: `connectToHU()` se llama DESPUÉS de `server.begin()` y el reintento es cada 30 s |
-| OTA falló con "No response from device" | Loop bloqueado en intento BT (firmware viejo aún corriendo) | Reintentos con `-t 60` hasta que el loop deje ventana |
-| ArduinoOTA UDP: auth OK pero "No response" en 5/5 intentos (2026-12-22) | Invitación UDP autentica pero el canal TCP de datos no responde (BT bloqueando / red) | **Fallback OTA HTTP** en v1.1.0: `POST /api/firmware?key=mip2017` con `.bin` en el body (mismo servidor que ya funciona) |
-| `espota.exe` no encontrado en `tools\` | La ruta real es `hardware\esp32\3.3.12\tools\espota.exe` | Usar ruta completa |
-| `espota.exe -P mip2017` inválido | En esta versión `-P` es host_port; la clave va con `-a` | `espota.exe -i <IP> -p 8266 -a mip2017 -f <bin>` |
-| `BluetoothSerial.setPin` / `connect` no compilaban | `setPin` exige 2 args; `connect(uint8_t[])` no acepta `const` | `setPin(HU_BT_PIN, 4)`; `static uint8_t huAddr[6]` (sin const) |
+| `/api/log` y `/api/status` timeout intermitente | `connectToHU()` bloqueaba `loop()` 10–20 s por intento | v1.2.0: BT movido a tarea FreeRTOS en Core 0 + `/api/bt/pause` |
+| ArduinoOTA UDP falló en 5/5 intentos | Loop bloqueado en BT + se pasaba `.merged.bin` (4 MB) en lugar de `.ino.bin` (~1.7 MB) | Usar `.ino.bin` (validado por `deploy.ps1` y magic `0xE9` en el ESP32) y respaldo OTA HTTP |
+| `esp32_web_capture.py` duplicaba el log | `len(lines) > seen` era falso cuando no había nuevas líneas o al llegar a 400 | `/api/log?since=<seq>` + header `X-Log-Last-Seq` + diff por solapamiento retrocompatible |
+| Parser HMSP fallaría con payloads > 255 B | `payloadIdx` era `uint8_t` y `full[4114]` saturaba stack | v1.2.0: `uint32_t payloadIdx` + CRC incremental sin buffer en stack |
+| `espota.exe -P` inválido | En esp32 core 3.3.12 `-P` es host_port; la clave va con `-a` | `deploy.ps1 -Action OtaUdp` (usa `-a <OTA_PASSWORD>` y `.ino.bin`) |
+| `BluetoothSerial.setPin` / `connect` no compilaban | `setPin` exige 2 args; `connect(uint8_t[])` no acepta `const` | `setPin(HU_BT_PIN, strlen(HU_BT_PIN))`; `huMacAddr[6]` parseado desde `HU_BT_MAC` |
+| HU no exponía SPP `0x1101` ni se emparejaba con Arduino | La HU requiere perfil Smartphone (`CoD 0x5A020C`) + HFP AG + A2DP + SDP 128-bit `"MIP"` | Migrado a `esp32_mip_idf/` (ESP-IDF 5.3.1): HFP AT responses, A2DP, SDP `3d92d640-...`, `+9 dBm`, sin ERTM |
+| Tráfico RFCOMM empezaba en `0xC0` en vez de `"HMSP"` | `DENSO_SD` (IT Gen 5) usa SLIP RFC 1055 + TCP/IP (`192.168.0.2 <-> 192.168.0.3`) | Añadido `slip_netif.h/.cpp` en LwIP (`sl0`) + servidor HAP `:8080`/`:8090` + proxy SOCKS4/5 `:1080` |
+| `ESP-IDF` rechazaba espacio en ruta `nissan pathfinder` | CMake de ESP-IDF no soporta espacios en el path del proyecto | `deploy.ps1` crea junction NTFS `%TEMP%\mip_idf` automáticamente |
 
 ## 6. Pendientes / próximos pasos
 
-1. **OTA del firmware corregido** (en curso): confirmar reboot y que el nuevo
-   loop deja ventanas HTTP/OTA.
-2. **Emparejamiento**: HU en modo pairing ↔ "MIP" (ESP32) con PIN `0000`;
-   validar en log `[BT] Conectado al HU por RFCOMM` y captura del mensaje
-   `HEAD_UNIT_INFORMATION_INDICATION` (0x0014, payload binario 20 bytes).
-3. **Probar inyección de comandos**: `SEND 2001 {"data":{"text":"..."}}`
-   (DISPLAY_TEXT_DATA) y/o PAN para `adb tcpip 5555` + sideload.
-4. **Menú de ingeniería**: ver `menu_ingegneria.md` (checklist USB, build.prop,
-   UART, sideload).
-5. **SDP browse** del HU para listar servicios (confirmar si el HU también
-   escucha o solo es cliente hacia la app).
+1. ~~**Emparejamiento Smartphone + captura MIP en vivo**~~ **HECHO (`v2.2.0-idf`)**:
+   confirmado `DENSO_SD` (`<HU_SERIAL>`), SLIP `192.168.0.2 <-> 192.168.0.3`, HAP `:8080`
+   y firewall entrante `DROP` en `192.168.0.2`.
+2. **PRIORIDAD ALTA — App Garage → `Install App from USB` (`.epk`):**
+   descubierta en *App Garage Settings* de la Pathfinder. Evaluar formato `.epk` +
+   certificado OBU (`bugjosh/appgarage-dash`) desde USB FAT32 para ejecutar apps
+   nativas Android 2.3.7 (sensores CAN-bus `Ygomi` sin dongle OBD-II ni desarme).
+3. **Menú de ingeniería / acceso físico (`menu_ingenieria.md`):** revisar menú de servicio,
+   USB-Ethernet CDC-ECM, UART serie para shell root y `adb tcpip` (sideload API 10).
+4. **Mapas OSM en la copia de trabajo de la SD (`CLA-NAVI06-01`):** portar detección de
+   imagen a Windows en `nissan-nav-updater/` y verificar el bbox geográfico de un tile
+   GMEXN antes de escribir sobre la copia `*_TRABAJO.img`.
+5. ~~**Backup 1:1 de la SD de mapas**~~ **HECHO** (ver §3.4): imagen maestra verificada
+   por SHA-256 + copia de trabajo intactas.
 
 ## 7. Archivos clave del proyecto
 
 | Archivo | Propósito |
 |---------|-----------|
-| `esp32_mip_emulator/esp32_mip_emulator.ino` | Firmware del emulador MIP |
-| `esp32_mip_emulator/config.h` | Parámetros de red/BT/OTA |
-| `protocolo_bt_hap.md` | Especificación del protocolo BT/MIP |
-| `menu_ingegneria.md` | Checklist menú de ingeniería + sideload |
-| `scan_esp32.py` | Escaneo paralelo de subred por `/api/status` |
-| `esp32_web_capture.py` | Captura remota del log por HTTP |
-| `esp32_capture.py` | Captura por USB serie |
+| `esp32_mip_idf/` | **Firmware principal ESP-IDF 5.3.1 (v2.2.0-idf):** Smartphone BT + SDP MIP 128-bit + SLIP LwIP + HAP + SOCKS4/5 + OTA |
+| `esp32_mip_idf/main/config.h.example` | Plantilla de credenciales locales (copiar a `main/config.h`, ignorado por Git) |
+| `esp32_mip_emulator/` | Firmware Arduino legacy (v1.3.0) y parser HMSP modular |
+| `deploy.ps1` | Script unificado de compilación, USB upload y OTA HTTP/UDP (`-Target Idf\|Arduino`) |
+| `backup_sd.ps1` | Backup 1:1 raw de la SD de mapas con verificación SHA-256 |
+| `protocolo_bt_hap.md` | Especificación verificada del protocolo BT/MIP (SLIP + HMSP) |
+| `menu_ingenieria.md` | Checklist menú de ingeniería + sideload |
+| `scan_esp32.py` | Escaneo paralelo de subred (JSON + fallback texto) |
+| `esp32_web_capture.py` | Captura remota incremental del log por HTTP |
+| `esp32_capture.py` | Captura por USB serie (detección automática por `hwid`) |
+| `requirements.txt` | Dependencias Python |
 | `apk_extracted/v138_jadx/sources/` | Código Java descompilado (jadx) |
 | `BITACORA.md` | Este registro |
 
 ## 8. Comandos útiles
 
 ```powershell
-# Compilar
-& "$env:TEMP\opencode\arduino-cli-bin\arduino-cli.exe" compile --fqbn "esp32:esp32:esp32:PartitionScheme=huge_app" "C:\Users\ieyo\nissan pathfinder\esp32_mip_emulator" --output-dir "$env:TEMP\opencode\mip_build"
+# Compilar firmware ESP-IDF (por defecto)
+.\deploy.ps1 -Action Compile
 
-# OTA (nota: -a para clave, -p puerto del ESP32)
-& "$env:LOCALAPPDATA\Arduino15\packages\esp32\hardware\esp32\3.3.12\tools\espota.exe" -i 192.168.30.110 -p 8266 -a mip2017 -f "$env:TEMP\opencode\mip_build\esp32_mip_emulator.ino.merged.bin"
+# OTA HTTP recomendado (lee ESP32_HOST y OTA_PASSWORD desde config.h local)
+.\deploy.ps1 -Action OtaHttp
 
-# Repositorio remoto
-# https://github.com/diegoosorno/nissan-pathfinder-mip (privado)
-git push origin main
+# OTA HTTP especificando IP explícita
+.\deploy.ps1 -Action OtaHttp -HostAddr <ESP32_IP>
 
-# Estado / log remotos
-Invoke-RestMethod http://192.168.30.110/api/status
-Invoke-RestMethod http://192.168.30.110/api/log
+# Flasheo por USB
+.\deploy.ps1 -Action UploadUsb -Port COM4
 
-# OTA por HTTP (respaldo si ArduinoOTA UDP falla)
-Invoke-RestMethod -Method Post http://192.168.30.110/api/firmware `
-  -Headers @{"X-Key"="mip2017"} `
-  -Body ([System.IO.File]::ReadAllBytes("$env:TEMP\opencode\mip_v111\esp32_mip_emulator.ino.bin")) `
-  -ContentType "application/octet-stream"
+# Consultar estado remoto
+.\deploy.ps1 -Action Status
+Invoke-RestMethod http://<ESP32_IP>/api/status.json
+Invoke-RestMethod http://<ESP32_IP>/api/log
 
-# Escaneo de subred
-python "C:\Users\ieyo\nissan pathfinder\scan_esp32.py"
+# Escaneo de subred y captura remota
+python scan_esp32.py
+python esp32_web_capture.py http://<ESP32_IP>
 ```

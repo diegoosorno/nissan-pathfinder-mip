@@ -1,5 +1,15 @@
-# Artefactos de compilación de Arduino/PlatformIO
+# Credenciales y parámetros locales del ESP32 (usar config.h.example como plantilla)
+esp32_mip_emulator/config.h
+esp32_mip_idf/main/config.h
+.env.local
+
+# Artefactos de compilación de Arduino/PlatformIO/ESP-IDF
 esp32_mip_emulator/build/
+esp32_mip_idf/.pio/
+esp32_mip_idf/build/
+esp32_mip_idf/sdkconfig
+esp32_mip_idf/sdkconfig.old
+esp32_mip_idf/sdkconfig.esp32dev
 build/
 *.o
 *.a
@@ -7,7 +17,15 @@ build/
 *.map
 *.merged.bin
 
-# Herramientas descargadas (no código)
+# Capturas de logs generadas localmente
+esp32_capturas/
+
+# Imágenes 1:1 de la SD del HU (varios GB, no subirl al repo)
+sd_backup/
+
+# Herramientas descargadas, repos externos clonados y cachés de Python
 jadx/
+nissan-nav-updater/
 __pycache__/
 *.pyc
+.pytest_cache/

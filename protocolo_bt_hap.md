@@ -1,178 +1,162 @@
 # Protocolo Bluetooth del Nissan Connect (Airbiquity HAP / MIP)
 
 Reconstruido por ingeniería inversa del APK `com.nissan.nissanconnect` 1.3.8
-(Clarion IT Gen 5, Pathfinder 2017). Fuentes: `apk_extracted\v138_jadx\sources\`.
+(Clarion IT Gen 5, Pathfinder 2017). Fuentes: `apk_extracted/v138_jadx/sources/`.
 
-## 1. Topología del enlace
+## 1. Topología del enlace (verificada en vivo sobre Pathfinder 2017 `DENSO_SD`)
 
-- **El teléfono (app) es el SERVIDOR RFCOMM**; el head unit es el cliente que se conecta.
-- Registro SDP: `listenUsingRfcommWithServiceRecord("MIP", uuid)`
-- **UUID: `3d92d640-ad7f-11e0-b780-0002a5d5c51b`**
-- Nombre de servicio: **"MIP"** (Airbiquity Mobile Information Platform)
-- Alternativa de transporte: TCP/IP puro (`ConnectionPointTCPIP`), mismos frames.
+- **En la app oficial, el teléfono es el SERVIDOR RFCOMM** (`com.airbiquity.e.a.a.a`,
+  `BtConManager.AcceptThread`); el head unit actúa como cliente que abre el
+  socket RFCOMM después del emparejamiento GAP (SSP Numeric Comparison) + HFP + A2DP:
+  - Registro SDP: `listenUsingRfcommWithServiceRecord("MIP", uuid)`
+  - **UUID propietario (128 bits):** `3d92d640-ad7f-11e0-b780-0002a5d5c51b`
+  - Nombre de servicio: **"MIP"** (Airbiquity Mobile Information Platform)
+  - **Verificado en vivo (Pathfinder `<HU_BT_MAC>` en `config.h` local):** el HU solo expone HFP (`0x111E`), A2DP Sink (`0x110B`), AVRCP (`0x110E`) y MAP MNS (`0x1133`); **no expone SPP `0x1101`**. Requiere que el ESP32 se anuncie como Smartphone (`CoD 0x5A020C`), complete HFP AG (`AT+CIND?`, `AT+COPS?`, `AT+CLCC`, `AT+CNUM`) + A2DP Source y publique el servicio SDP 128-bit `"MIP"` (implementado en `esp32_mip_idf/` con ESP-IDF 5.3.1).
+- **Dos protocolos posibles sobre el mismo RFCOMM `"MIP"` (`DetectorLayer`, `com.airbiquity.b.b.a.a`):**
+  1. **SLIP RFC 1055 (`0xC0`) — VERIFICADO EN ESTA PATHFINDER (`DENSO_SD`):**
+     Encapsula paquetes IPv4 sobre RFCOMM:
+     - **HU:** `192.168.0.2/24` (firewall `iptables DROP` en todos los puertos TCP entrantes probados: `22, 23, 80, 443, 5555, 6060, 8080, 8081, 8090, 9000`).
+     - **Teléfono / ESP32 (`sl0`):** `192.168.0.3/24`.
+     - **Puertos escuchados por el teléfono:** `:8080` (API HTTP HAP), `:8090` (long-polling `/hap/api/1.0/getEvent`), `:1080` (proxy SOCKS4/SOCKS5 `ProxyServer`).
+     - **Captura en vivo (2026-12-22, `esp32_mip_idf v2.1.1-idf / v2.2.0-idf`):**
+       - `POST /hap/api/1.0/headUnitInformation` (`Host: localhost:6060`) → `{"headUnitSerialNumber":"<HU_SERIAL>","headUnitType":"DENSO_SD","vehicleMake":1}` → `200 OK`
+       - `GET /hap/api/1.0/handsetProfile` (`Host: localhost:6060`) → respuesta JSON con `userInfo`, `handsetInfo` (`hapPlatformVersion: "24.0.10"`, `oemAppVersion: "1.5.0"`), `appList`, `backendInfo` (`clientGatewayUrl`, `mimicTetheringUrl`).
+     - **Limitación práctica:** el backend de Airbiquity (`*.viaaq.com`) usa HTTPS con *certificate pinning* (`viaaq.com.bks` / `viaaq.com.root.bks`) y los servidores legados de NissanConnect Apps están descontinuados; *Online Search* y *App Garage → Vehicle Apps Manager* no abren sesión sin el backend/certificado válido.
+  2. **HMSP binario (`0x484D5350`, `"HMSP"`):** usado por head units Panasonic (`PanAppManager`, ver secciones 2–6).
 
 ## 2. Formato de trama ("MspSegment")
 
-Cada mensaje RFCOMM es un frame con cabecera de 18 bytes + payload + checksum de 2 bytes:
+Verificado en `com.airbiquity.b.c.e` (`MspSegment`) y `com.airbiquity.b.c.c`
+(`MspLayer`). Cada segmento RFCOMM tiene cabecera big-endian de 18 bytes +
+payload + checksum de 2 bytes:
 
 | Offset | Tamaño | Campo | Valor / notas |
 |--------|--------|-------|---------------|
-| 0  | 4 | Magic | `0x484D5350` = ASCII **"HMSP"** (1212248077 dec) |
-| 4  | 2 | Constante | `0x0101` (257) |
-| 6  | 4 | Payload length | int32 big-endian |
-| 10 | 2 | Message ID | short big-endian (ver tabla) |
-| 12 | 2 | Campo 3 | p.ej. `0x0001` |
-| 14 | 2 | Campo 4 | p.ej. `0x0001` (nº de fragmento?) |
-| 16 | 2 | Flags/prioridad | usado por la cola de reensamblado |
-| 18 | N | Payload | JSON UTF-8 (o binario p.ej. audio/imagen) |
-| 18+N | 2 | Checksum | CRC-16, big-endian |
+| 0  | 4 | Magic | `0x484D5350` = ASCII **"HMSP"** (`1212248077` dec) |
+| 4  | 2 | `protoVer` | Constante `0x0101` (`257` dec) |
+| 6  | 4 | `payloadLen` | `uint32` big-endian |
+| 10 | 2 | `msgId` | `uint16` big-endian (ver tablas abajo) |
+| 12 | 2 | `segIndex` | Índice de segmento / fragmento (1-based al enviar en `c.java:97`) |
+| 14 | 2 | `segTotal` | Total de segmentos del mensaje lógico (MTU payload = **964 bytes**) |
+| 16 | 2 | `tranId` | Transaction ID autoincremental (`1..32767`, `com.airbiquity.b.c.b.c()`) para correlacionar request ↔ response |
+| 18 | N | `payload` | **Binario** en la mayoría de mensajes sobre RFCOMM |
+| 18+N | 2 | `checksum` | CRC-16/CCITT-FALSE, big-endian |
 
-- **Checksum**: CRC-16/CCITT-FALSE (polinomio 0x1021, init 0xFFFF, sin reflexión,
-  sin XOR final) calculado sobre los bytes `[0, 18+N)` — o sea, TODO el frame
-  excepto los 2 bytes del checksum. Verificado en `com.airbiquity.b.d.a`.
-- Los mensajes largos se fragmentan: el campo de offset 14/16 permite reensamblar
-  varios segmentos en un mensaje lógico (clase `com.airbiquity.b.c.d`).
-- El payload suele ser JSON: `{"data": {...}}`, a veces con `checksum` MD5
-  (Base64) interno para validar integridad de la app list.
+- **Checksum:** CRC-16/CCITT-FALSE (polinomio `0x1021`, init `0xFFFF`, sin reflexión,
+  sin XOR final) calculado sobre los bytes `[0, 18+N)` — cabecera completa +
+  payload. Verificado en `com.airbiquity.b.d.a`.
+- **Fragmentación:** `MspLayer` (`c.java:95-108`) divide payloads mayores a **964 bytes**
+  en `segTotal = ceil(len / 964)` segmentos consecutivos compartiendo `msgId` y
+  `tranId`. Al recibir, reensambla en una cola hasta `segIndex + 1 >= segTotal`.
+- **Binario vs. JSON:** sobre el cable RFCOMM los mensajes HMSP son **binarios**.
+  El JSON (`{"name": ..., "data": ...}`) se construye *dentro de la app Android*
+  para comunicar Java (`PanAppManager`) con el WebView JS (`onNotification`) y
+  con los servidores `viaaq.net`.
 
-## 3. Message IDs (short, decimal → hex)
+## 3. Capa de transporte (`MspLayer`, nibble superior `0x8`)
 
-| Dec | Hex | Mensaje | Dirección típica |
-|-----|-----|---------|------------------|
-| 1   | 0x0001 | SET_LANGUAGE | HU → app |
-| 3   | 0x0003 | EXIT_APPLICATION_MODE | HU → app |
-| 5   | 0x0005 | DISPLAY_CHANGE_END_INDICATION | HU → app |
-| 6   | 0x0006 | HARD_KEY_OPERATION_INDICATION | HU → app |
-| 7   | 0x0007 | SOFT_KEY_OPERATION_INDICATION | HU → app |
-| 8   | 0x0008 | HANDSFREE_INTERRUPT_INDICATION | HU → app |
-| 11  | 0x000B | STREAM_AUDIO_PERMITTED_INDICATION | HU → app |
-| 18  | 0x0012 | RESUME_APP | HU → app |
-| 20  | 0x0014 | HEAD_UNIT_INFORMATION_INDICATION | HU → app |
-| 24  | 0x0018 | RESUME_AUDIO_APP | HU → app |
-| 268 | 0x010C | TTS_CONTROL_RSP | HU → app |
-| 272 | 0x0110 | HANDSFREE_DIAL_RSP | HU → app |
-| 273 | 0x0111 | OFFBOARD_VR | HU → app |
-| 277 | 0x0115 | TEMPLATE_UPDATE_RSP | HU → app |
-| 4098| 0x1002 | AUDIO_DATA_TX (audio Base64/PCM) | bidireccional |
-| 8193| 0x2001 | DISPLAY_TEXT_DATA | app → HU |
-| 8194| 0x2002 | DISPLAY_IMAGE_DATA | app → HU |
-| 259 | 0x0103 | (EXIT — usado en `mipExit()`) | app → HU |
+Verificado en `com.airbiquity.b.c.c` (líneas 52–61 y 115–131). Cuando
+`(msgId >>> 12) & 0xF == 8`, `MspLayer` intercepta la trama antes de
+`PanAppManager` y responde automáticamente usando el mismo `tranId`:
 
-Nota: `HEAD_UNIT_TYPE_DENSO_DS/SD/SS` y `HEAD_UNIT_TYPE_NCG2K2` indican que la app
-soporta varios head units; la unidad Clarion reportará su tipo vía msg 0x0014
-(HU_INFO con `ID_HU_SN`, `ID_HU_TYPE`, `ID_VIN`, `ID_IS_NEED_VIN`).
+| Request HU → App | Respuesta App → HU | Payload de respuesta (hex) |
+|---|---|---|
+| `0x8001` (`-32767`) | `0x8101` (`-32511`) | `82 00` (`short -32256`) |
+| `0x8002` (`-32766`) | `0x8102` (`-32510`) | `82 00` (`short -32256`) |
+| `0x8003` (`-32765`) | `0x8103` (`-32509`) | vacío (0 bytes) |
 
-### 3.1 Payload binario exacto de 0x0014 (HEAD_UNIT_INFORMATION_INDICATION)
+> El firmware ESP32 v1.2.0 implementa estas auto-respuestas (activables/desactivables
+> con `POST /api/bt/autoreply`).
 
-**Verificado** en `f.java` método `k(d dVar)` (línea 1027). El payload NO es JSON
-sino **20 bytes binarios** de tamaño fijo:
+## 4. Message IDs de aplicación (`PanAppManager`)
+
+### 4.1 Mensajes recibidos (HU → App, `f.java:781`)
+
+| Dec | Hex | Mensaje | Payload binario / acción |
+|-----|-----|---------|--------------------------|
+| 1   | `0x0001` | `SET_LANGUAGE` | `[langId(1B)]` — **responder `0x0101` payload `02 00 00 00`** (mismo `tranId`) |
+| 3   | `0x0003` | `EXIT_APPLICATION_MODE` | Notifica JS `EXIT` |
+| 5   | `0x0005` | `DISPLAY_CHANGE_END_INDICATION` | Notifica JS `SCREEN_UPDATE_END` |
+| 6   | `0x0006` | `HARD_KEY_OPERATION_INDICATION` | `[screenId(2B), keyId(1B), listItemId(1B)]` |
+| 7   | `0x0007` | `SOFT_KEY_OPERATION_INDICATION` | `[screenId(2B), keyId(1B), listItemId(1B)]` |
+| 8   | `0x0008` | `HANDSFREE_INTERRUPT_INDICATION` | Notifica JS `PHONE_CALL` |
+| 11  | `0x000B` | `STREAM_AUDIO_PERMITTED_INDICATION` | `[state(1B)]` (`1` = permitido) |
+| 18  | `0x0012` | `RESUME_APP` | **Responder `0x0112` payload `00 00`** (mismo `tranId`) |
+| 20  | `0x0014` | `HEAD_UNIT_INFORMATION_INDICATION` | 20 bytes binarios (ver sección 4.3) |
+| 24  | `0x0018` | `RESUME_AUDIO_APP` | Notifica JS `RESUME` (`appType="audio"`) |
+| 268 | `0x010C` | `TTS_CONTROL_RSP` | `[ttsAvail(1B==0), ttsOnBoard(1B==0)]`, correlacionado por `tranId` |
+| 272 | `0x0110` | `HANDSFREE_DIAL_RSP` | `[status(1B)]` (`0` = ok) |
+| 273 | `0x0111` | `OFFBOARD_VR` | `[cmd(1B)]` (`0` = iniciar captura de audio) |
+| 277 | `0x0115` | `TEMPLATE_UPDATE_RSP` | `[status(1B)]` |
+| 4098 | `0x1002` | `AUDIO_DATA_TX` | Audio PCM (bidireccional) |
+| 8193 | `0x2001` | `DISPLAY_TEXT_DATA` (`GET_TEXT`) | **HU → App:** `[appId(2B), count(2B), textId_1(2B), ...]` |
+| 8194 | `0x2002` | `DISPLAY_IMAGE_DATA` (`GET_IMAGE`) | **HU → App:** `[appId(2B), imageId(2B)]` |
+
+### 4.2 Mensajes enviados (App → HU, `f.java:583-779`)
+
+| Dec | Hex | Mensaje | Formato de payload binario |
+|-----|-----|---------|----------------------------|
+| 4   | `0x0004` | `SET_HUP_SCREEN` | Bytes crudos de pantalla (decodificados de Base64 en `setHupScreen`) |
+| 16  | `0x0010` | `HANDSFREE_DIAL_REQ` | `[0x05, utf8(phoneNumber)...]` |
+| 21  | `0x0015` | `TEMPLATE_UPDATE_REQ` | Archivo binario de template |
+| 22  | `0x0016` | `SET_METER_SCREEN` | Bytes crudos de info de audio para el cluster |
+| 23  | `0x0017` | `SET_SYSTEM_SCREEN` | `[screenId(1B), operation(1B)]` |
+| 257 | `0x0101` | `SET_LANGUAGE_RSP` | `02 00 00 00` (mismo `tranId` de `0x0001`) |
+| 259 | `0x0103` | `EXIT_APP_RSP` (`mipExit`) | Vacío (0 bytes) |
+| 274 | `0x0112` | `RESUME_APP_RSP` | `00 00` (mismo `tranId` de `0x0012`) |
+| 8449 | `0x2101` | `DISPLAY_TEXT_DATA_RSP` (`updateText`) | `[appId(2B), numEntries(2B), (textId(2B), utf8Len(2B), utf8Bytes)...]` |
+
+### 4.3 Payload binario exacto de `0x0014` (`HEAD_UNIT_INFORMATION_INDICATION`)
+
+Verificado en `f.java` método `k(d dVar)` (línea 1027). Son **20 bytes binarios**
+de tamaño fijo:
 
 | Offset | Tamaño | Campo | Notas |
 |--------|--------|-------|-------|
-| 0  | 5  | `ID_HU_TYPE` | ASCII (p.ej. "DENSO DS" — 5 chars fijos) |
+| 0  | 5  | `ID_HU_TYPE` | ASCII (5 chars fijos) |
 | 5  | 12 | `ID_HU_SN`   | ASCII serial del HU (12 chars fijos) |
-| 17 | 2  | `templateInfo` | short BE; bitmask de 16 templates soportados (bit 0 = template 0…) |
-| 19 | 1  | `meterStatus`  | 1 =-cluster/metro disponible, 0 = no |
+| 17 | 2  | `templateInfo` | `uint16` BE; bitmask de 16 templates soportados |
+| 19 | 1  | `meterStatus`  | `1` = cluster/metro disponible, `0` = no |
 
-El app lo convierte a JSON interno `{"name":"HU_INFO","data":{ID_HU_TYPE, ID_HU_SN,
-templateInfo[], isMeterAvailable}}` y lo notifica al WebView vía
-`javascript:onNotification(...)`. Además guarda `KEY_DA_HU_INFO` con
-`huId` (=serial), `huType`, `hupPlatformVersion:"2.0.0"`,
-`hupPlatformName:"PANASONIC"`.
-
-**Implicación para el emulador ESP32**: al recibir 0x0014 del HU, el parser debe
-leer 20 bytes crudos (no asumir JSON) y registrar tipo/serial para confirmar
-que es la unidad correcta antes de enviar comandos.
-
-### 3.2 Mapeo handler ↔ respuesta (verificado en `handleMessage`, f.java:781)
-
-| Msg ID | Handler | Notificación JS / acción |
-|--------|---------|-------------------------|
-| 1  | `c` | SET_LANGUAGE → aplica idioma |
-| 3  | `j` | JS `{"name":"EXIT"}` |
-| 5  | `l` | JS `{"name":"SCREEN_UPDATE_END"}` |
-| 6  | `d` | HARD_KEY_OPERATION_INDICATION |
-| 7  | `e` | SOFT_KEY_OPERATION_INDICATION |
-| 8  | `o` | JS `{"name":"PHONE_CALL","data":{}}` |
-| 11 | `f` | STREAM_AUDIO_PERMITTED_INDICATION |
-| 18 | `p` | JS `{"name":"RESUME","data":{"appType":"normal"}}` **+ responde msg 274 (0x0112)** payload `[0x00,0x00]` |
-| 20 | `k` | HU_INFO (binario 20 B, ver 3.1) |
-| 24 | `q` | JS `{"name":"RESUME"}` (audio) |
-| 268| `g` | TTS_CONTROL_RSP |
-| 272| `n` | JS `{"name":"PHONE_DIAL_END","data":{"status":"true"/"false"}}` |
-| 273| `b` | OFFBOARD_VR (si `payload[0]==0` …) |
-| 277| `m` | JS `{"name":"templateUpdated","data":{"status":<int>}}` |
-| 4098| `a` | AUDIO_DATA_TX → reenvía a sink de audio |
-| 8193| `i` | DISPLAY_TEXT_DATA → muestra texto en HU |
-| 8194| `h` | DISPLAY_IMAGE_DATA → muestra imagen en HU |
-
-Desconocidos → `Log.e("Unsupported message: %04X")` (no crashean: el switch
-tiene `default`).
-
-## 4. Flujo de sesión
-
-1. HU empareja con el teléfono y busca el servicio SDP "MIP".
-2. HU abre el socket RFCOMM al UUID anterior y conecta.
-3. HU envía `HEAD_UNIT_INFORMATION_INDICATION` (0x0014) con payload
-   **binario de 20 bytes** (tipo 5 B + serial 12 B + bitmask 2 B + meter 1 B;
-   ver sección 3.1) — el app lo reporta al WebView como `HU_INFO`.
-4. App responde con políticas, lista de apps (`appList` con checksum MD5),
-   configuración de idioma, etc.
-5. Canal queda abierto para audio (0x1002), display (0x2001/0x2002),
-   TTS/VR (0x010C/0x0110/0x0111/0x0115) y control de apps.
+> Nota curiosa del decompilado: en `f.java:1036-1037` la propia app Airbiquity tenía
+> un bug (`com.airbiquity.b.d.b.a(new byte[2])`) y leía siempre `0` en `templateInfo`,
+> pero el decodificador del ESP32 sí lee los bytes `[17..18]` reales.
 
 ## 5. Clases clave del decompilado
 
 | Clase | Rol |
 |-------|-----|
-| `com.airbiquity.e.a.a.a` | `BtConManager`: servidor RFCOMM "MIP" (AcceptThread) |
-| `com.airbiquity.b.c.f` | `PanAppManager`: lógica de mensajes, dispatch por Message ID |
-| `com.airbiquity.b.c.e` | `MspSegment`: armador/parser de frames HMSP |
-| `com.airbiquity.b.c.d` | Mensaje reensamblado (payload + msgId + flags) |
-| `com.airbiquity.b.d.a/b` | utilidades CRC-16 y serialización big-endian |
-| `com.airbiquity.e.h.h` | `TCPIPPacket`: parser IP/TCP para transporte por red |
-| `com.airbiquity.h.e` | `JsonMaker`: construcción de payloads JSON (login, registro de auto, etc.) |
+| `com.airbiquity.e.a.a.a` | `BtConManager`: servidor RFCOMM `"MIP"` (`AcceptThread`, UUID 128-bit) |
+| `com.airbiquity.b.c.c` | `MspLayer`: reensamblado, segmentación MTU 964 B y control `0x8001`–`0x8003` |
+| `com.airbiquity.b.c.e` | `MspSegment`: serializador/parser de frames HMSP |
+| `com.airbiquity.b.c.d` | Mensaje lógico reensamblado (`payload` + `msgId` + `tranId`) |
+| `com.airbiquity.b.c.b` | Generador autoincremental de `tranId` (`1..32767`) |
+| `com.airbiquity.b.c.f` | `PanAppManager`: dispatch de mensajes de aplicación y puente WebView |
+| `com.airbiquity.b.d.a/b` | CRC-16/CCITT-FALSE y serialización big-endian |
+| `com.airbiquity.e.h.h` | `TCPIPPacket`: parser IP/TCP para transporte alternativo |
 
-## 6. Ejemplo de frame mínimo (mensaje vacío, ID 0x0103)
+## 6. Ejemplo de frame mínimo (`0x0103 EXIT_APP_RSP`, payload vacío)
 
 ```
-48 4D 53 50        "HMSP"
-01 01              constante
-00 00 00 00        payload length = 0
-01 03              message ID = 259 (EXIT)
-00 01              campo 3
-00 01              campo 4
-00 01              flags
+48 4D 53 50        Magic "HMSP"
+01 01              protoVer = 0x0101
+00 00 00 00        payloadLen = 0
+01 03              msgId = 0x0103 (259, EXIT_APP_RSP)
+00 01              segIndex = 1
+00 01              segTotal = 1
+00 01              tranId = 1
 XX XX              CRC-16/CCITT-FALSE de los 18 bytes anteriores (big-endian)
 ```
 
-Para JSON: payload length = longitud del JSON UTF-8; message ID según tabla;
-checksum sobre frame completo sin los últimos 2 bytes.
-
 ## 7. Emulador ESP32 (acceso remoto en el garage)
 
-El sketch `esp32_mip_emulator/` corre en un ESP32 (CH340, COM4 al flashear)
-con estas interfaces:
+### 7.1 Firmware principal ESP-IDF (`esp32_mip_idf/`, v2.2.0-idf — verificado en vivo)
+- **Bluetooth Classic (sin BLE):** CoD Smartphone `0x5A020C`, SSP DisplayYesNo auto-confirm + PIN `0000`, A2DP Source, HFP AG completo (`AT+CIND?`, `AT+COPS?`, `AT+CLCC`, `AT+CNUM`), servidor RFCOMM `"MIP"` (sin ERTM, `ESP_SPP_SEC_AUTHENTICATE`) y registro SDP 128-bit `3d92d640-ad7f-11e0-b780-0002a5d5c51b` (`+9 dBm` TX, `ESP_COEX_PREFER_BT`).
+- **Túnel SLIP LwIP (`sl0`, `192.168.0.3/24`):** autodetección de `0xC0` (SLIP) vs `"HMSP"`, servidor HAP HTTP `:8080`/`:8090`, proxy SOCKS4/SOCKS5 con puente WiFi en `:1080`, sondeo de puertos HU (`POST /api/hu/probe`) y configuración HAP en caliente (`POST /api/hap/config`).
+- **HTTP/OTA nativo (`esp_http_server` + `esp_ota_ops`):** particiones duales de 1.93 MB (`partitions.csv`) con protección anti-rollback, `POST /api/firmware` (magic `0xE9`), `/api/status.json`, `/api/log[?since=N]` (buffer circular de 128 líneas).
 
-| Servicio | Puerto | Uso |
-|----------|--------|-----|
-| Dashboard web | 80 (`http://mip-esp32.local` o IP) | Estado, log en vivo, formularios SEND/RAW |
-| API REST | 80 | `GET /api/status`, `GET /api/log`, `GET /api/send?id=<hex>&payload=<texto>`, `GET /api/raw?hex=<hex>` |
-| OTA | 8266 (ArduinoOTA) | Reflashear sin cable: clave `mip2017`, hostname `mip-esp32` |
-| Consola USB | 115200 | Respaldo: `SEND <msgID_hex> <payload>`, `RAW <hex>`, `STATUS` |
+### 7.2 Firmware Arduino legacy (`esp32_mip_emulator/`, v1.3.0)
+Mantenido como referencia para SPP estándar `0x1101` y pruebas HMSP.
 
-Configuración de red en `esp32_mip_emulator/config.h` (SSID, password).
-Si el STA falla, arranca un AP abierto `MIP-ESP32` en 192.168.4.1 como respaldo.
-
-Captura remota del log: `python esp32_web_capture.py http://mip-esp32.local`
-(vuelca `/api/log` a un archivo con timestamps de la laptop).
-
-## 8. Siguientes pasos propuestos
-
-1. **Emparejar laptop ↔ head unit** y listar servicios SDP del HU
-   (confirmar si el HU también escucha, o sólo es cliente hacia la app).
-2. Con `pyserial` sobre COM7/COM8 o PyBluez, actuar como "teléfono"
-   (servidor RFCOMM "MIP") y capturar lo que el HU envía tras emparejar.
-3. Alternativa: sniffing con ESP32 (BLE Classic + SPP) para ver tráfico real.
-4. Con el canal validado, intentar mensajes de control (0x2001 DISPLAY_TEXT_DATA)
-   para forzar UI en el HU (p.ej. mostrar la URL de un servidor local con APKs).
+Configuración local en `esp32_mip_idf/main/config.h` (ignorado por Git; copiar de `config.h.example`).
+Captura remota sin duplicados: `python esp32_web_capture.py http://<IP_ESP32>`.

@@ -238,7 +238,7 @@ v138: com.nissan.nissanconnect_1.3.8-62_minAPI10(nodpi)_apkmirror.com.apk
    Lcom/airbiquity/g/b$1;
    Lcom/airbiquity/g/b;
 
-### Assets extraidos en C:\Users\ieyo\nissan pathfinder\apk_extracted\v138\
+### Assets extraidos en .\apk_extracted\v138\
 
 ======================================================================
 v150: com.nissan.nissanconnect_1.5.0-73_minAPI16(nodpi)_apkmirror.com.apk
@@ -481,4 +481,4 @@ v150: com.nissan.nissanconnect_1.5.0-73_minAPI16(nodpi)_apkmirror.com.apk
    Lcom/airbiquity/hap/LicenseActivity;
    Lcom/airbiquity/hap/MetaApp;
 
-### Assets extraidos en C:\Users\ieyo\nissan pathfinder\apk_extracted\v150\
+### Assets extraidos en .\apk_extracted\v150\

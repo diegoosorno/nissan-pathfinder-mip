@@ -1,5 +1,5 @@
 ======================================================================
-APK: C:\Users\ieyo\nissan pathfinder\com.nissan.nissanconnect_1.3.8-62_minAPI10(nodpi)_apkmirror.com.apk
+APK: .\com.nissan.nissanconnect_1.3.8-62_minAPI10(nodpi)_apkmirror.com.apk
 ======================================================================
 2026-12-22 12:46:52.853 -06:00 | INFO     | androguard.core.apk:_apk_analysis:420 - Starting analysis on AndroidManifest.xml
 2026-12-22 12:46:52.853 -06:00 | DEBUG    | androguard.core.axml:__init__:1136 - AXMLPrinter
@@ -1793,7 +1793,7 @@ n_files: 343
 
 ======================================================================
 2026-12-22 12:46:53.176 -06:00 | DEBUG    | androguard.core.axml:getAttributeValueData:1038 - 3
-APK: C:\Users\ieyo\nissan pathfinder\com.nissan.nissanconnect_1.5.0-73_minAPI16(nodpi)_apkmirror.com.apk
+APK: .\com.nissan.nissanconnect_1.5.0-73_minAPI16(nodpi)_apkmirror.com.apk
 ======================================================================
 2026-12-22 12:46:53.176 -06:00 | DEBUG    | androguard.core.axml:getAttributeValue:1052 - 3
 2026-12-22 12:46:53.176 -06:00 | DEBUG    | androguard.core.axml:__init__:1195 - found an attribute: {http://schemas.android.com/apk/res/android}compileSdkVersionCodename='b'9''
