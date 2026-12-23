@@ -12,6 +12,13 @@ esp32_mip_idf/sdkconfig.old
 esp32_mip_idf/sdkconfig.esp32dev
 pathfinder_inspector/build/
 pathfinder_inspector/keystore.ks
+dashboard_r52/build/
+dashboard_r52/keystore.ks
+openit5_store/build/
+openit5_store/keystore.ks
+openit5_companion/build/
+openit5_companion/keystore.ks
+release_dist/
 build/
 *.o
 *.a
@@ -28,6 +35,7 @@ pathfinder_live_shell_dump.txt
 sd_backup/
 *.img
 vm_cache/
+dump_extracted/
 
 # Herramientas descargadas, repos externos clonados y cachés de Python
 jadx/

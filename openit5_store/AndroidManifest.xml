@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.openit5.store"
+    android:versionCode="1"
+    android:versionName="1.0">
+
+    <uses-sdk android:minSdkVersion="10" android:targetSdkVersion="10" />
+
+    <!-- Acceso de red local hacia OpenIT5 Companion (SLIP 192.168.0.3:8088) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Lectura opcional de sensores CAN (iluminación día/noche TYPE_ILLUMI) -->
+    <uses-permission android:name="com.ygomi.permission.IVI_CAN_READ" />
+
+    <application
+        android:label="OpenIT5 Store"
+        android:icon="@drawable/ic_launcher"
+        android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+        android:allowBackup="true">
+
+        <!-- Metadatos Ygomi / App Garage compatibles con Nissan e Infiniti IT Gen 5 -->
+        <meta-data android:name="ivi.vehicleBrand"   android:value="ALL" />
+        <meta-data android:name="ivi.vehicleType"    android:value="0xffff" />
+        <meta-data android:name="ivi.dcuType"        android:value="ALL" />
+        <meta-data android:name="ivi.destination"    android:value="0xff" />
+        <meta-data android:name="ivi.engineType"     android:value="ALL" />
+        <meta-data android:name="ivi.isDistractive"  android:value="false" />
+        <meta-data android:name="ivi.shortcut"       android:value="true" />
+        <meta-data android:name="ivi.audio"          android:value="false" />
+        <meta-data android:name="ivi.autorun"        android:value="false" />
+        <meta-data android:name="ivi.Disclaimer"     android:value="false" />
+        <meta-data android:name="ivi.supportDisplay" android:value="ALL" />
+        <meta-data android:name="ivi.defaultDisplay" android:value="LOWER" />
+        <meta-data android:name="ivi.displaycount"   android:value="0x1" />
+
+        <activity
+            android:name=".MainActivity"
+            android:label="OpenIT5 Store"
+            android:icon="@drawable/ic_launcher"
+            android:screenOrientation="landscape"
+            android:configChanges="uiMode|locale|orientation|keyboardHidden"
+            android:keepScreenOn="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

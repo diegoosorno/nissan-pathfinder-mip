@@ -1,0 +1,327 @@
+package com.pathfinder.dashboardr52;
+
+import java.util.Locale;
+
+/**
+ * Catálogo y almacén en vivo de las 42 señales CAN-bus (Sensor.TYPE_* 12..53)
+ * verificadas en sensors.default.so y android.hardware.Sensor de la Nissan Pathfinder 2017.
+ *
+ * Incluye un modo Demo opcional para probar instrumentos, TPMS, puertas y dirección
+ * aun con el motor apagado en cochera; por defecto inicia 100 % en modo CAN real.
+ */
+public final class CanSensors {
+
+    public static final int TYPE_MIN = 12;
+    public static final int TYPE_MAX = 53;
+    public static final int COUNT = TYPE_MAX - TYPE_MIN + 1;
+
+    // Constantes exactas de android.hardware.Sensor (Ygomi HAL)
+    public static final int TYPE_EFFECTIVE_TORQUE            = 12;
+    public static final int TYPE_ENGINE_RPM                  = 13;
+    public static final int TYPE_ENGINE_COOLANT_TEMPERATURE  = 14;
+    public static final int TYPE_ENGINE_OIL_TEMPERATURE      = 15;
+    public static final int TYPE_ENGINE_OIL_PRESSURE         = 16;
+    public static final int TYPE_VEHICLE_SPEED               = 17;
+    public static final int TYPE_DISTANCE_TO_EMPTY           = 18;
+    public static final int TYPE_FUEL_CONSUMPTION_FINE       = 19;
+    public static final int TYPE_TRANSVERSAL_ACCELERATION    = 20;
+    public static final int TYPE_LONGITUDINAL_ACCELERATION   = 21;
+    public static final int TYPE_GEAR_POSITION               = 22;
+    public static final int TYPE_ACCELERATOR_PEDAL_POSITION  = 23;
+    public static final int TYPE_BRAKE_PEDAL_POSITION        = 24;
+    public static final int TYPE_STEERING_ANGLE              = 25;
+    public static final int TYPE_REGENERATION                = 26;
+    public static final int TYPE_ILLUMI                      = 27;
+    public static final int TYPE_ECO_MODE                    = 28;
+    public static final int TYPE_FUEL_CONSUMPTION_HISTORY    = 29;
+    public static final int TYPE_AVERAGE_OF_FUEL_CONSUMPTION = 30;
+    public static final int TYPE_MOMENT_FUEL_CONSUMPTION     = 31;
+    public static final int TYPE_ENGINE_POWER                = 32;
+    public static final int TYPE_DISPLAY_STYLE               = 33;
+    public static final int TYPE_FLAT_TIRE                   = 34;
+    public static final int TYPE_LOW_TIRE_PRESSURE           = 35;
+    public static final int TYPE_TIRE_PRESSURE_DATA_FR       = 36;
+    public static final int TYPE_TIRE_PRESSURE_DATA_FL       = 37;
+    public static final int TYPE_TIRE_PRESSURE_DATA_RR       = 38;
+    public static final int TYPE_TIRE_PRESSURE_DATA_RL       = 39;
+    public static final int TYPE_TRANSMITTER_STATUS          = 40;
+    public static final int TYPE_SETTING_PRESSURE_FRONT      = 41;
+    public static final int TYPE_SETTING_PRESSURE_REAR       = 42;
+    public static final int TYPE_DISTANCETOTALIZER           = 43;
+    public static final int TYPE_FUEL_LOW                    = 44;
+    public static final int TYPE_HAND_BRAKE                  = 45;
+    public static final int TYPE_SELECT_PRESSURE_SUPPORT     = 46;
+    public static final int TYPE_RESET_TPMS                  = 47;
+    public static final int TYPE_ICC_EXISTANCE               = 48;
+    public static final int TYPE_MARKET                      = 49;
+    public static final int TYPE_DOOR_SW                     = 50;
+    public static final int TYPE_FLASH_INDICATOR             = 51;
+    public static final int TYPE_DGA_GENERATION              = 52;
+    public static final int TYPE_IOP_ILL                     = 53;
+
+    public static final class Spec {
+        public final int type;
+        public final String halName;
+        public final String labelEs;
+        public final String labelEn;
+        public final String unit;
+        public final float halMin;
+        public final float halMax;
+
+        public Spec(int type, String halName, String labelEs, String labelEn, String unit, float halMin, float halMax) {
+            this.type = type;
+            this.halName = halName;
+            this.labelEs = labelEs;
+            this.labelEn = labelEn;
+            this.unit = unit;
+            this.halMin = halMin;
+            this.halMax = halMax;
+        }
+
+        public String getLabel() {
+            return I18n.isSpanish() ? labelEs : labelEn;
+        }
+    }
+
+    public static final Spec[] SPECS = new Spec[] {
+        new Spec(12, "VS_ID_EFFECTIVE_TORQUE",            "Par efectivo",            "Effective Torque",       "N·m",   -5120f, 5115f),
+        new Spec(13, "VS_ID_ENGINE_RPM",                  "Motor RPM",               "Engine RPM",             "rpm",   0f, 8191.75f),
+        new Spec(14, "VS_ID_ENGINE_COOLANT_TEMPERATURE",  "Temp. refrigerante",      "Coolant Temp",           "°C",    -40f, 214f),
+        new Spec(15, "VS_ID_ENGINE_OIL_TEMPERATURE",      "Temp. aceite motor",      "Engine Oil Temp",        "°C",    -50f, 205f),
+        new Spec(16, "VS_ID_ENGINE_OIL_PRESSURE",         "Presión aceite",          "Engine Oil Pressure",    "MPa",   -0.098f, 0.879f),
+        new Spec(17, "VS_ID_VEHICLE_SPEED",               "Velocidad vehículo",      "Vehicle Speed",          "km/h",  0f, 655.34f),
+        new Spec(18, "VS_ID_DISTANCE_TO_EMPTY",           "Autonomía (DTE)",         "Distance to Empty",      "km",    0f, 6553.4f),
+        new Spec(19, "VS_ID_FUEL_CONSUMPTION_FINE",       "Consumo fino",            "Fuel Consump. Fine",     "uL",    0f, 20479.688f),
+        new Spec(20, "VS_ID_TRANSVERSAL_ACCELERATION",    "Aceleración lateral",     "Lateral Accel (G)",      "G",     -2f, 2f),
+        new Spec(21, "VS_ID_LONGITUDINAL_ACCELERATION",   "Aceleración longit.",     "Longitudinal Accel",     "G",     -2f, 2f),
+        new Spec(22, "VS_ID_GEAR_POSITION",               "Posición marcha",         "Gear Position",          "enum",  0f, 3f),
+        new Spec(23, "VS_ID_ACCELERATOR_PEDAL_POSITION",  "Pedal acelerador",        "Accelerator Pedal",      "%",     0f, 125f),
+        new Spec(24, "VS_ID_BRAKE_PEDAL_POSITION",        "Pedal freno",             "Brake Pedal",            "raw",   0f, 254f),
+        new Spec(25, "VS_ID_STEERING_ANGLE",              "Ángulo volante",          "Steering Angle",         "°",     -899.9f, 900f),
+        new Spec(26, "VS_ID_REGENERATION",                "Regeneración HEV",        "HEV Regeneration",       "kW",    0f, 63.5f),
+        new Spec(27, "VS_ID_ILLUMI",                      "Iluminación faros",       "Headlight Illum.",       "0/1",   0f, 1f),
+        new Spec(28, "VS_ID_ECO_MODE",                    "Eco Score",               "Eco Score",              "pts",   0f, 100f),
+        new Spec(29, "VS_ID_FUEL_CONSUMPTION_HISTORY",    "Historial consumo",       "Fuel History",           "km/L",  0f, 200000f),
+        new Spec(30, "VS_ID_AVERAGE_OF_FUEL_CONSUMPTION", "Consumo promedio",        "Avg Fuel Economy",       "km/L",  0f, 99.9f),
+        new Spec(31, "VS_ID_MOMENT_FUEL_CONSUMPTION",     "Consumo instantáneo",     "Instant Fuel Econ.",     "km/L",  0f, 200000f),
+        new Spec(32, "VS_ID_ENGINE_POWER",                "Potencia motor",          "Engine Power",           "W",     0f, 41900800f),
+        new Spec(33, "VS_ID_DISPLAY_STYLE",               "Estilo pantalla",         "Display Style",          "enum",  0f, 3f),
+        new Spec(34, "VS_ID_FLAT_TIRE",                   "Alerta ponchadura",       "Flat Tire Alert",        "mask",  0f, 15f),
+        new Spec(35, "VS_ID_LOW_TIRE_PRESSURE",           "Alerta presión baja",     "Low Tire Press.",        "mask",  0f, 15f),
+        new Spec(36, "VS_ID_TIRE_PRESSURE_DATA_FR",       "TPMS Del. Derecha (FR)",  "TPMS Front Right",       "PSI",   0f, 63.75f),
+        new Spec(37, "VS_ID_TIRE_PRESSURE_DATA_FL",       "TPMS Del. Izquierda (FL)","TPMS Front Left",        "PSI",   0f, 63.75f),
+        new Spec(38, "VS_ID_TIRE_PRESSURE_DATA_RR",       "TPMS Tras. Derecha (RR)", "TPMS Rear Right",        "PSI",   0f, 63.75f),
+        new Spec(39, "VS_ID_TIRE_PRESSURE_DATA_RL",       "TPMS Tras. Izq. (RL)",    "TPMS Rear Left",         "PSI",   0f, 63.75f),
+        new Spec(40, "VS_ID_TRANSMITTER_STATUS",          "Estado transmisor TPMS",  "TPMS Tx Status",         "mask",  0f, 15f),
+        new Spec(41, "VS_ID_SETTING_PRESSURE_FRONT",      "Presión ref. delantera",  "Front Target Press.",    "enum",  0f, 15f),
+        new Spec(42, "VS_ID_SETTING_PRESSURE_REAR",       "Presión ref. trasera",    "Rear Target Press.",     "enum",  0f, 15f),
+        new Spec(43, "VS_ID_DISTANCETOTALIZER",           "Odómetro total",          "Total Odometer",         "km",    0f, 999999f),
+        new Spec(44, "VS_ID_FUEL_LOW",                    "Reserva combustible",     "Low Fuel Warning",       "0/1",   0f, 1f),
+        new Spec(45, "VS_ID_HAND_BRAKE",                  "Freno de mano",           "Parking Brake",          "0/1",   0f, 1f),
+        new Spec(46, "VS_ID_SELECT_PRESSURE_SUPPORT",     "Soporte sel. TPMS",       "TPMS Select Support",    "0/1",   0f, 1f),
+        new Spec(47, "VS_ID_RESET_TPMS",                  "Reset TPMS",              "TPMS Reset",             "enum",  0f, 3f),
+        new Spec(48, "VS_ID_ICCExistance",                "Crucero Inteligente ICC", "ICC Existence",          "0/1",   0f, 1f),
+        new Spec(49, "VS_ID_MARKET",                      "Código mercado",          "Market Code",            "enum",  0f, 255f),
+        new Spec(50, "VS_ID_DOOR_SW",                     "Interruptores puertas",   "Door Switches",          "mask5", 0f, 31f),
+        new Spec(51, "VS_ID_FLASH_INDICATOR",             "Direccionales / Hazard",  "Turn / Hazard Lamp",     "mask3", 0f, 7f),
+        new Spec(52, "VS_ID_DGA_GENERATION",              "Generación DGA",          "DGA Generation",         "enum",  0f, 3f),
+        new Spec(53, "VS_ID_IOP_ILL",                     "Iluminación tablero",     "Cluster Illum.",         "0/1",   0f, 1f)
+    };
+
+    // Estado en vivo (arreglos paralelos indexados por type - TYPE_MIN)
+    private final boolean[] registered = new boolean[COUNT];
+    private final boolean[] hasLive    = new boolean[COUNT];
+    private final float[]   liveVal    = new float[COUNT];
+    private final float[]   minObs     = new float[COUNT];
+    private final float[]   maxObs     = new float[COUNT];
+    private final int[]     eventCount = new int[COUNT];
+    private final long[]    lastTimeMs = new long[COUNT];
+
+    // Estado simulado para el modo Demo
+    private volatile boolean demoMode = false;
+    private final float[] demoVal = new float[COUNT];
+    private float demoPhase = 0f;
+
+    // GPS nativo ("ivi")
+    public volatile boolean hasGps = false;
+    public volatile double gpsLat = 0.0;
+    public volatile double gpsLon = 0.0;
+    public volatile float  gpsBearing = 0f;
+    public volatile float  gpsSpeedKmh = 0f;
+    public volatile String gpsProviderUsed = "ninguno";
+    public volatile String gpsAllProviders = "";
+
+    // Estado de restricción / PKB nativo Clarion (ActivityManager.getVehicleRunningRestrictionState)
+    public volatile int vehicleRestrictionState = -1;
+
+    public CanSensors() {
+        for (int i = 0; i < COUNT; i++) {
+            minObs[i] = Float.MAX_VALUE;
+            maxObs[i] = -Float.MAX_VALUE;
+        }
+    }
+
+    public static int idx(int type) {
+        return type - TYPE_MIN;
+    }
+
+    public synchronized void markRegistered(int type, boolean ok) {
+        int i = idx(type);
+        if (i >= 0 && i < COUNT) {
+            registered[i] = ok;
+        }
+    }
+
+    public synchronized void onCanEvent(int type, float value) {
+        int i = idx(type);
+        if (i < 0 || i >= COUNT) return;
+        hasLive[i] = true;
+        liveVal[i] = value;
+        if (value < minObs[i]) minObs[i] = value;
+        if (value > maxObs[i]) maxObs[i] = value;
+        eventCount[i]++;
+        lastTimeMs[i] = System.currentTimeMillis();
+    }
+
+    public void setDemoMode(boolean enabled) {
+        demoMode = enabled;
+        if (enabled) {
+            stepDemo(0f);
+        }
+    }
+
+    public boolean isDemoMode() {
+        return demoMode;
+    }
+
+    /** Avanza la simulación realista (50 ms por paso) para pruebas en cochera. */
+    public synchronized void stepDemo(float dtSec) {
+        if (!demoMode) return;
+        demoPhase += dtSec;
+        double s1 = Math.sin(demoPhase * 0.45);
+        double s2 = Math.sin(demoPhase * 0.85);
+        double c1 = Math.cos(demoPhase * 0.35);
+
+        float speed = (float) (68.0 + 58.0 * s1);
+        if (speed < 0f) speed = 0f;
+        float rpm = (float) (1150.0 + speed * 32.0 + 750.0 * Math.max(0.0, s2));
+        if (rpm > 6800f) rpm = 6800f;
+
+        setDemo(TYPE_VEHICLE_SPEED, speed);
+        setDemo(TYPE_ENGINE_RPM, rpm);
+        setDemo(TYPE_EFFECTIVE_TORQUE, (float) (110.0 + 185.0 * Math.max(0.0, s2)));
+        setDemo(TYPE_ENGINE_COOLANT_TEMPERATURE, 91.0f);
+        setDemo(TYPE_ENGINE_OIL_TEMPERATURE, 98.0f);
+        setDemo(TYPE_ENGINE_OIL_PRESSURE, (float) (0.24 + 0.22 * (rpm / 6500.0)));
+        setDemo(TYPE_DISTANCE_TO_EMPTY, 412.5f);
+        setDemo(TYPE_ACCELERATOR_PEDAL_POSITION, (float) (18.0 + 55.0 * Math.max(0.0, s2)));
+        setDemo(TYPE_BRAKE_PEDAL_POSITION, s2 < -0.45 ? (float) (-s2 * 120.0) : 0f);
+        setDemo(TYPE_STEERING_ANGLE, (float) (240.0 * Math.sin(demoPhase * 0.55)));
+        setDemo(TYPE_TRANSVERSAL_ACCELERATION, (float) (0.42 * Math.sin(demoPhase * 0.55)));
+        setDemo(TYPE_LONGITUDINAL_ACCELERATION, (float) (0.35 * c1));
+        setDemo(TYPE_GEAR_POSITION, speed < 1.0f ? 1f : 3f);
+        setDemo(TYPE_ECO_MODE, (float) (72.0 + 18.0 * c1));
+        setDemo(TYPE_AVERAGE_OF_FUEL_CONSUMPTION, 9.4f);
+        setDemo(TYPE_MOMENT_FUEL_CONSUMPTION, (float) (11.5 - 5.2 * Math.max(0.0, s2)));
+        setDemo(TYPE_DISTANCETOTALIZER, 118452f);
+        setDemo(TYPE_ILLUMI, 1f);
+        setDemo(TYPE_FUEL_LOW, 0f);
+        setDemo(TYPE_HAND_BRAKE, 0f);
+
+        // TPMS: 3 llantas normales + RR ligeramente baja (27.5 PSI) para ver alerta ambar
+        setDemo(TYPE_TIRE_PRESSURE_DATA_FL, 35.00f);
+        setDemo(TYPE_TIRE_PRESSURE_DATA_FR, 34.75f);
+        setDemo(TYPE_TIRE_PRESSURE_DATA_RL, 34.25f);
+        setDemo(TYPE_TIRE_PRESSURE_DATA_RR, 27.50f);
+        setDemo(TYPE_LOW_TIRE_PRESSURE, 4f); // bit de alerta ejemplo
+        setDemo(TYPE_FLAT_TIRE, 0f);
+        setDemo(TYPE_TRANSMITTER_STATUS, 15f);
+
+        // Direccional ciclando suavemente y puerta piloto cada 8s en demo
+        int cycle = ((int) demoPhase) % 12;
+        setDemo(TYPE_FLASH_INDICATOR, (cycle >= 2 && cycle <= 4) ? 1f : (cycle >= 7 && cycle <= 9 ? 2f : 0f));
+        setDemo(TYPE_DOOR_SW, (cycle == 10 || cycle == 11) ? 1f : 0f);
+    }
+
+    private void setDemo(int type, float v) {
+        int i = idx(type);
+        if (i >= 0 && i < COUNT) demoVal[i] = v;
+    }
+
+    public synchronized boolean hasValue(int type) {
+        int i = idx(type);
+        if (i < 0 || i >= COUNT) return false;
+        return demoMode || hasLive[i];
+    }
+
+    public synchronized boolean hasRealValue(int type) {
+        int i = idx(type);
+        return i >= 0 && i < COUNT && hasLive[i];
+    }
+
+    public synchronized boolean isRegistered(int type) {
+        int i = idx(type);
+        return i >= 0 && i < COUNT && registered[i];
+    }
+
+    public synchronized float getValue(int type, float fallback) {
+        int i = idx(type);
+        if (i < 0 || i >= COUNT) return fallback;
+        if (demoMode) return demoVal[i];
+        return hasLive[i] ? liveVal[i] : fallback;
+    }
+
+    public synchronized float getRealValue(int type) {
+        int i = idx(type);
+        return (i >= 0 && i < COUNT) ? liveVal[i] : 0f;
+    }
+
+    public synchronized int getEventCount(int type) {
+        int i = idx(type);
+        return (i >= 0 && i < COUNT) ? eventCount[i] : 0;
+    }
+
+    public synchronized float getMinObs(int type) {
+        int i = idx(type);
+        return (i >= 0 && i < COUNT) ? minObs[i] : 0f;
+    }
+
+    public synchronized float getMaxObs(int type) {
+        int i = idx(type);
+        return (i >= 0 && i < COUNT) ? maxObs[i] : 0f;
+    }
+
+    public synchronized int getActiveRealCount() {
+        int n = 0;
+        for (int i = 0; i < COUNT; i++) {
+            if (hasLive[i]) n++;
+        }
+        return n;
+    }
+
+    public synchronized int getRegisteredCount() {
+        int n = 0;
+        for (int i = 0; i < COUNT; i++) {
+            if (registered[i]) n++;
+        }
+        return n;
+    }
+
+    public static String formatOilPressure(float mpa) {
+        float psi = mpa * 145.04f;
+        float bar = mpa * 10.0f;
+        return String.format(Locale.US, "%.0f PSI (%.1f bar)", psi, bar);
+    }
+
+    public static String formatGear(float raw) {
+        int g = Math.round(raw);
+        // Verificado en Pathfinder R52 2017: 1 = P (Park)
+        switch (g) {
+            case 0: return "N";
+            case 1: return "P";
+            case 2: return "R";
+            case 3: return "D";
+            default: return String.valueOf(g);
+        }
+    }
+}

@@ -1,7 +1,7 @@
 # Bitácora del proyecto — Nissan Pathfinder 2017 (R52) Head Unit
 
 > Registro cronológico de trabajo, decisiones, estado y pendientes.
-> Última actualización: 2026-12-22 20:46 (hora local).
+> Última actualización: 2026-12-23 (ecosistema OpenIT5 + Dashboard R52 v2.1 + RE APKs de fábrica).
 
 ## 1. Objetivo general
 
@@ -368,6 +368,71 @@ Análisis de muestras de la SD (`sdhdr\`: `B1810C17.DAT`, `B1900C07.DAT`,
     - Verificación post-escritura: **`FAT1 == FAT2` OK** (`6.02 GB` libres); imagen
       maestra `SD_E_20261222_164804.img` intacta (`IsReadOnly = True`).
 
+### 3.10 Ingeniería inversa de APKs de fábrica (`p5`), Dashboard R52 v2.1 y ecosistema OpenIT5 (2026-12-23)
+
+- **Extracción solo lectura y RE completa de `/system` (`p5`) — documentado en [`re_apks_fabrica.md`](re_apks_fabrica.md):**
+  - Extraídos **58 APKs** de `/system/app/` y **20 JARs/APKs** de `/system/framework/`
+    en modo solo lectura desde la partición `p5` (`ext4`, LBA `4456449`) de
+    `OriginalNissanPathfinderDump.img` hacia `dump_extracted/p5/` (ignorado en Git) y
+    descompilados con JADX 1.5.1 (todos sin `.odex`, `classes.dex` completo).
+  - **Mapa exacto de los 42 sensores CAN-bus (`Sensor.TYPE_*` `12..53`)** extraído del
+    HAL nativo `/system/lib/hw/sensors.default.so` (`sSensorList` + `_ZL10sensorList`)
+    y `framework.jar`: rangos físicos, resolución e intervalos en ms (`10..500 ms`),
+    incluyendo RPM, par efectivo, temperatura/presión de aceite, velocidad, DTE,
+    fuerza G lateral/longitudinal, marcha (`22`), pedales (`23`/`24`), ángulo de volante
+    (`25`), las 4 presiones TPMS (`36..39`), odómetro (`43`), freno de mano (`45`),
+    puertas (`50`), direccionales (`51`) e iluminación (`27`/`53`).
+  - **Permisos y APIs OEM verificados en `framework-res.apk` / `services.jar`:**
+    - Los 6 permisos `com.ygomi.permission.*` (`IVI_CAN_READ`, `IVI_USE_NAVIGATION`,
+      `IVI_USE_NATIVE`, `IVI_MODIFY_STATE_AUDIO`, `IVI_MODIFY_STATE_DISPLAY`,
+      `IVI_TITLEBAR`) tienen `protectionLevel="dangerous"` → utilizables por apps `.epk`
+      sin firma del sistema.
+    - Metadatos `ivi.*` completos en `AndroidManifest.xml` para visibilidad en
+      `U_AppManager` / `U_HomeScreen`.
+    - Proveedor GPS nativo Clarion **`"ivi"`** (`IVILocationProvider`, soporta rumbo).
+    - `content://com.ygomi.FactoryConfigProvider` (tablas `18`, `19`, `30`, `31`) sin
+      `readPermission`: expone equipamiento exacto de fábrica y P/N de la HU.
+    - **`Term.apk` (`com.android.term/.Term`) preinstalado de fábrica:** oculto en el
+      launcher solo por declarar `category.TEST` en vez de `category.LAUNCHER`; lanzable
+      mediante `Intent` explícito desde cualquier app.
+    - Pantallas nativas Clarion (`NativeApps_19.apk`) vía
+      `VirtualHDTManager.hdtNotifyPressingNativeSwitch(id)`.
+- **`Dashboard R52` (`com.pathfinder.dashboardr52`, v2.0 → v2.1 — *Timeless Japanese Futurism*):**
+  - App nativa Java puro para Android 2.3.7 (API 10, `800×480`) empaquetada en `.apk`/`.epk`
+    con `dashboard_r52/build.ps1`:
+    - **`TABLERO` dual (`CLÁSICA` ↔ `ENHANCED`):** relojes analógicos minimalistas con
+      aros luminosos y vista *Enhanced* estilo Nissan 2025 (arcos laterales + silueta R52
+      con ruedas giratorias y micro-etiquetas TPMS).
+    - **`ÁGUILA / TPMS`:** vista superior SUV con giro real de ruedas delanteras
+      (`TYPE_STEERING_ANGLE = 25`), apertura de puertas (`DOOR_SW 50`), direccionales
+      (`FLASH_INDICATOR 51`), 4 módulos HUD TPMS (PSI/kPa/bar), Fuerza G y diagnóstico
+      de freno de mano / restricción Clarion.
+    - **`TÉCNICA`:** matriz en vivo de las 42 señales CAN con filtro `SOLO ACTIVAS`,
+      modo `DEMO`, tema `AUTO / NOCHE / DÍA` (`TYPE_ILLUMI`), tablas de
+      `FactoryConfigProvider`, estado del GPS `"ivi"` y acceso 1-toque a `Term.apk`.
+  - Mapeo de marcha verificado en vivo en Pathfinder R52 2017 (`0=N, 1=P, 2=R, 3=D`) y
+    localización bilingüe automática **ES/EN** (`I18n.java`) sincronizada con el idioma del HU.
+- **Arquitectura abierta **OpenIT5** (tienda comunitaria sin USB ni ESP32):**
+  - **`catalog.json` (schema v1):** índice comunitario de apps compatibles con IT Gen 5
+    (`openit5-dash`, `openit5-store`, `pathfinder-inspector`, `appgarage-dash`) apuntando
+    a GitHub Releases.
+  - **`openit5_store/` (`org.openit5.store`, API 10):** tienda nativa en el head unit
+    (se instala **una sola vez** como `.epk` por USB). Consulta `http://192.168.0.3:8088`
+    sobre el enlace Bluetooth MIP/SLIP, descarga APKs con progreso y verificación **SHA-256**,
+    y dispara el `PackageInstaller` silencioso OEM (`ACTION_VIEW` `application/vnd.android.package-archive`)
+    escuchando `com.ygomi.action.PACKAGE_INSTALLED`.
+  - **`openit5_companion/` (`org.openit5.companion`, Android 8–16 / API 26–34):** app puente
+    en el teléfono Android sin root ni ESP32. Incluye `SlipTcpStack.java` — una pila completa
+    **RFC 1055 SLIP + IPv4 + ICMP + TCP/HTTP en espacio de usuario (Java puro)** sobre
+    Bluetooth Classic RFCOMM `"MIP"` (`3d92d640-ad7f-11e0-b780-0002a5d5c51b`) que responde
+    al handshake HAP OEM (`:8080`/`:8090`) y sirve el catálogo de GitHub Releases + APKs
+    locales en `192.168.0.3:8088`.
+- **Preparación open-source y auditoría de seguridad:**
+  - Creados `LICENSE` (MIT), `CONTRIBUTING.md` (ES + guía EN para catálogo y perfiles CAN
+    por vehículo) y actualizado `README.md` como portada unificada del ecosistema OpenIT5.
+  - `.gitignore` ampliado para proteger `keystore.ks`, `build/`, `dump_extracted/` y
+    artefactos locales de los nuevos módulos.
+
 ## 4. Estado ACTUAL (2026-12-22 — HITO MAYOR ALCANZADO)
 
 - **Ejecución nativa de apps Android 2.3.7 vía USB (`App Garage` → `.epk`) VERIFICADA EN VIVO:**
@@ -473,6 +538,12 @@ Análisis de muestras de la SD (`sdhdr\`: `B1810C17.DAT`, `B1900C07.DAT`,
 
 | Archivo | Propósito |
 |---------|-----------|
+| `catalog.json` | Catálogo comunitario OpenIT5 (schema v1) de apps IT Gen 5 vía GitHub Releases |
+| `openit5_store/` | **OpenIT5 Store (API 10, `.epk`/`.apk`):** tienda en el head unit sobre Bluetooth MIP/SLIP (`192.168.0.3:8088`) con verificación SHA-256 e instalación silenciosa OEM |
+| `openit5_companion/` | **OpenIT5 Companion (API 26–34, `.apk`):** puente Android sin root con pila SLIP/IPv4/TCP/HTTP en Java puro (`SlipTcpStack.java`) sobre RFCOMM `"MIP"` |
+| `dashboard_r52/` | **Dashboard R52 / OpenIT5 Dash (v2.1, API 10):** tablero *Timeless Japanese Futurism* (Clásica / Enhanced), Vista de Águila TPMS, 42 señales CAN y acceso a `Term.apk` |
+| `re_apks_fabrica.md` | Ingeniería inversa de `/system` (`p5`): 58 APKs, 42 sensores CAN en `sensors.default.so`, permisos `com.ygomi.permission.*`, GPS `"ivi"`, `FactoryConfigProvider` y `Term.apk` |
+| `CONTRIBUTING.md` / `LICENSE` | Guía de contribución (ES/EN) para catálogo/perfiles CAN y licencia MIT |
 | `esp32_mip_idf/` | **Firmware principal ESP-IDF 5.3.1 (v2.3.0-idf):** Smartphone BT + SDP MIP 128-bit + SLIP LwIP + HAP + SOCKS4/5 + puente TCP `:9009<->:9010` + OTA |
 | `esp32_mip_idf/main/config.h.example` | Plantilla de credenciales locales (copiar a `main/config.h`, ignorado por Git) |
 | `pathfinder_inspector/` | **App Android 2.3.7 (API 10, Java puro) + `build.ps1`:** diagnóstico de arquitectura, red/USB, sensores CAN `Ygomi`, envío de reporte y consola remota `/system/bin/sh` vía ESP32 |

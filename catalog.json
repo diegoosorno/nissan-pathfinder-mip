@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "catalogName": "OpenIT5 Community Catalog",
+  "updatedAt": "2026-12-23",
+  "apps": [
+    {
+      "id": "openit5-dash",
+      "name": "Dashboard R52 / OpenIT5 Dash",
+      "packageName": "com.pathfinder.dashboardr52",
+      "author": "diegoosorno",
+      "category": "dashboard",
+      "githubRepo": "diegoosorno/nissan-pathfinder-mip",
+      "assetPattern": "dashboard_r52*.apk",
+      "minSdk": 10,
+      "supportedVehicles": ["Nissan Pathfinder R52", "Nissan/Infiniti IT Gen 5"],
+      "summaryEs": "Tablero Timeless Japanese Futurism (Clásica y Enhanced), Vista de Águila TPMS, 42 señales CAN y acceso a Term.apk.",
+      "summaryEn": "Timeless Japanese Futurism gauges (Classic & Enhanced), Bird's-Eye TPMS view, 42 CAN signals, and Term.apk launcher."
+    },
+    {
+      "id": "openit5-store",
+      "name": "OpenIT5 Store",
+      "packageName": "org.openit5.store",
+      "author": "diegoosorno",
+      "category": "store",
+      "githubRepo": "diegoosorno/nissan-pathfinder-mip",
+      "assetPattern": "openit5_store*.apk",
+      "minSdk": 10,
+      "supportedVehicles": ["ALL"],
+      "summaryEs": "Tienda comunitaria OpenIT5 para instalar y actualizar apps vía Bluetooth desde OpenIT5 Companion sin memoria USB.",
+      "summaryEn": "OpenIT5 community store to install and update apps over Bluetooth from OpenIT5 Companion with no USB drive."
+    },
+    {
+      "id": "pathfinder-inspector",
+      "name": "IT5 System Inspector",
+      "packageName": "com.pathfinder.inspector",
+      "author": "diegoosorno",
+      "category": "tools",
+      "githubRepo": "diegoosorno/nissan-pathfinder-mip",
+      "assetPattern": "pathfinder_inspector*.apk",
+      "minSdk": 10,
+      "supportedVehicles": ["ALL"],
+      "summaryEs": "Diagnóstico profundo del head unit (CPU, red, USB, sensores CAN y consola interactiva remota).",
+      "summaryEn": "Deep head-unit diagnostics (CPU, network, USB, CAN sensors, and remote interactive shell)."
+    },
+    {
+      "id": "appgarage-dash",
+      "name": "AppGarage Dash",
+      "packageName": "com.appgarage.dash",
+      "author": "bugjosh",
+      "category": "dashboard",
+      "githubRepo": "bugjosh/appgarage-dash",
+      "assetPattern": "*.apk",
+      "minSdk": 10,
+      "supportedVehicles": ["Infiniti Q50/Q60", "Nissan/Infiniti IT Gen 5"],
+      "summaryEs": "Tablero CAN-bus nativo de referencia para Infiniti InTouch y Nissan App Garage.",
+      "summaryEn": "Reference native CAN-bus gauge dashboard for Infiniti InTouch and Nissan App Garage."
+    }
+  ]
+}

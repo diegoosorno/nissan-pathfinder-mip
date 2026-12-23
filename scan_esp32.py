@@ -28,11 +28,11 @@ def detect_local_network() -> ipaddress.IPv4Network:
             local_ip = s.getsockname()[0]
         return ipaddress.IPv4Network(f"{local_ip}/24", strict=False)
     except Exception:
-        return ipaddress.IPv4Network("192.168.30.0/24", strict=False)
+        return ipaddress.IPv4Network("192.168.1.0/24", strict=False)
 
 
 def parse_network(spec: str) -> ipaddress.IPv4Network:
-    """Acepta '192.168.30', '192.168.30.0/24' o una IP individual."""
+    """Acepta '192.168.1', '192.168.1.0/24' o una IP individual."""
     spec = spec.strip()
     if spec.count(".") == 2 and "/" not in spec:
         spec = f"{spec}.0/24"
@@ -78,7 +78,7 @@ def main():
     parser.add_argument(
         "subnet",
         nargs="?",
-        help="Subred a escanear (ej. 192.168.30 o 192.168.30.0/24). Auto-detecta si se omite.",
+        help="Subred a escanear (ej. 192.168.1 o 192.168.1.0/24). Auto-detecta si se omite.",
     )
     parser.add_argument(
         "--timeout",
