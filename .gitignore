@@ -27,6 +27,7 @@ pathfinder_live_shell_dump.txt
 # Imágenes 1:1 de la SD del HU (varios GB, no subir al repo)
 sd_backup/
 *.img
+vm_cache/
 
 # Herramientas descargadas, repos externos clonados y cachés de Python
 jadx/

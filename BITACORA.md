@@ -1,7 +1,7 @@
 # Bitácora del proyecto — Nissan Pathfinder 2017 (R52) Head Unit
 
 > Registro cronológico de trabajo, decisiones, estado y pendientes.
-> Última actualización: 2026-12-22 19:15 (hora local).
+> Última actualización: 2026-12-22 20:25 (hora local).
 
 ## 1. Objetivo general
 
@@ -144,7 +144,7 @@ mapas/apps).
   ruta C (conversor propio OSM→CLA-NAVI06) es viable pero costosa; la ruta recomendada
   sigue siendo **A** (sideload de app OSM-nativa API 10: OsmAnd/Sygic/Waze legacy).
 
-### 3.6 Adaptación del convertidor OSM→CLA-NAVI06 + dry-run exitoso (2026-12-22)
+### 3.5 Adaptación del convertidor OSM→CLA-NAVI06 + dry-run exitoso (2026-12-22)
 
 - **Anchor cache construido (`build_anchors.py`):** escaneó `POINT001.DAT.cmp` (408 streams
   zlib) y extrajo 9 categorías donantes con nombres reales de la SD México:
@@ -185,10 +185,9 @@ mapas/apps).
   contienen las hojas del trie con POIs reales (nombres españoles: ABARROTES, FARMACIAS,
   PEMEX, OXXO, etc.).
 
-- **Scan de tiles en background (PID 24204):** procesando 17 tiles MAPAL para derivar
-  fórmulas de rejilla geográficas; 3/17 completados hasta ahora (B10R0C0R = Comitán
-  Chiapas, B10R0C8R = Puerto Escondido Oaxaca, B18R0C0R = Yucatán península).
-  Proceso aún corriendo (~835 s CPU hasta el momento).
+- **Scan inicial de tiles MAPAL:** procesó muestras iniciales (B10R0C0R = Comitán
+  Chiapas, B10R0C8R = Puerto Escondido Oaxaca, B18R0C0R = Yucatán península) y luego
+  fue reemplazado por el enfoque más rápido `derive_grid_v2.py` usando `lib/mapal.py`.
 
 **Adaptaciones completadas hoy:**
 1. ✅ `build_anchors.py` — extrae categorías donantes de POINT001–POINT033.
@@ -202,7 +201,7 @@ mapas/apps).
 - Probar append real en `_TRABAJO.img` (no en master).
 - Actualizar `BITACORA.md` con resultados del scan completo.
 
-### 3.7 Verificación de integración + derivación de fórmula de rejilla (2026-12-22, tarde)
+### 3.6 Verificación de integración + derivación de fórmula de rejilla (2026-12-22, tarde)
 
 - **Tests de integración del anchor cache (`test_anchor_integration.py`):** 4/4 pasan:
   1. `load_anchors()` — 9 categorías donantes (bloques 254–279 B) desde `%TEMP%\nc_cat_anchors.pkl`.
@@ -251,7 +250,7 @@ mapas/apps).
   4. Repo sin licencia explícita (`license: null`) → uso personal/adaptación;
      considerar contactar al autor antes de redistribuir.
 
-### 3.8 Estructura HOUSE001 + OBJCT001 decodificada (2026-12-22, noche)
+### 3.7 Estructura HOUSE001 + OBJCT001 decodificada (2026-12-22, noche)
 
 Análisis de muestras de la SD (`sdhdr\`: `B1810C17.DAT`, `B1900C07.DAT`,
 `OBJCTIDX.DAT`, `0000001L.DAT`) con `analyze_objct_house.py` + `decode_house001.py`:
@@ -290,6 +289,53 @@ Análisis de muestras de la SD (`sdhdr\`: `B1810C17.DAT`, `B1900C07.DAT`,
   4. `update_dealers.py` del repo apunta a `REFER002/POINT047` (layout EE.UU. Q60)
      → **no aplica** a nuestra SD México (no existe `REFER002`); se omite o se
      re-apunta a `OBJCT001`.
+
+### 3.8 Integración objct/house en el convertidor + verificación de offsets (2026-12-22, noche tardía)
+
+- **Updaters nuevos creados y cableados en `run_update.py`** (etapas por defecto:
+  `check,pois,objct,house,eject`):
+  - `updaters/update_objct.py`: parsea objetos `OBJCT001/NNNNNNN{L|M|S}.DAT`,
+    detecta escala de coordenadas por archivo (candidatos `65536…1048576`,
+    criterio: coords ≤ ±5°), inserta registros de 12 B `[i32 lat, i32 lon,
+    u32 tipo]` al final del run de coordenadas (no destructivo) y corrige el
+    header: campos offset `+12` y `[49]` (nº registros × 65536) `+65536`.
+  - `updaters/update_house.py`: demo = una dirección ("CALLE HEROICA MEXICALI",
+    31.87 / −116.60) en el primer `HOUSE001/B1810C17.DAT`; coords absolutas
+    lat/lon × 65536; recompresión del stream con `zlib.compressobj(6,
+    zlib.DEFLATED, 13)` (mantiene magic `58 85` y convención MAPAL).
+- **Fixture `fake_card` completado** con muestras reales; ruta end-to-end
+  verificada: dry-run + escritura real + `verify_fixture_write.py`
+  (objct: 427/388 recs appended @0xD0, escalas 131072/262144; house:
+  `B1810C17.DAT` → 8851 B, 1 stream @8704, 238 B).
+- **Verificación de offsets del header OBJCT001** (`peek_objct_offsets.py`
+  sobre 5 muestras L×3/M×1/S; salida en
+  `%TEMP%\opencode\peek_objct_offsets_out.txt`):
+  - `[8],[9],[11],[13]` → offsets genuinos a secciones de nombre/atributo
+    (apuntan pasada la fin del run de coords) → fixup `+12` ✓ (implementado).
+  - `[14]` → offset válido en todas las muestras (L: `0x8034`, M: `0x2034`,
+    S: `0x0834`; patrón: parte alta por clase + `0x34`) → candidato a fixup.
+  - `[50],[51]` → valores pequeños (372/528, 683/512, 349/355) dentro del
+    run de coords → counts/sizes, **no** offsets → sin fixup.
+- **Auditoría y corrección de bugs (`2026-12-22`, cierre de jornada):**
+  - **`update_objct.py`:** confirmado por inspección directa de `0000001L/M/S.DAT` que
+    `[14]` (`0x8034`/`0x2034`/`0x0834`) es el tamaño de payload/textura LOD (en clase S
+    `0x0834` cae dentro del run de coordenadas), **no** un offset; se dejó
+    `HEADER_OFFSET_FIELDS = (8, 9, 11, 13)` aplicado dentro de `append_record()`.
+    Corregido además: `u.save()` faltante en `run()`, conversión/validación de
+    coordenadas tile-relative (rechaza absolutas fuera de rango) y prefijo `f` en
+    mensaje de error de `load_osm_pois()`.
+  - **`update_house.py`:** corregido bug crítico en `_find_streams()` que usaba
+    `d.unconsumed_tail` (siempre vacío sin `max_length`) en lugar de `d.unused_data`,
+    lo que absorbía y truncaba los streams 1..13 al escribir; ahora detecta los 14
+    streams de `B1810C17.DAT` y escribe in-place dentro del relleno `0x00` de bloques
+    de 256 B manteniendo tamaño de archivo y offsets exactos de los streams hermanos.
+  - **Tests (`tests/test_objct_house.py`):** 4/4 nuevos tests de round-trip (sintéticos
+    y muestras reales `B1810C17.DAT`, `0000001L/S.DAT`); suite completa **22/22 OK**.
+  - **Emulación offline (`run_pathfinder_vm.py`):** lanzador QEMU x86 (`-snapshot` solo
+    lectura) para `OriginalNissanPathfinderDump.img` con consola `/dev/ttyUSB0` en
+    `127.0.0.1:2323` y redirección SSH `127.0.0.1:2222 -> 192.168.3.55:22`.
+  - **Seguridad Git:** `esp32_mip_emulator/config.h` purgado del historial completo de
+    la rama `main` (pendiente `git push --force-with-lease origin main`).
 
 ## 4. Estado ACTUAL (2026-12-22 — HITO MAYOR ALCANZADO)
 
@@ -361,8 +407,35 @@ Análisis de muestras de la SD (`sdhdr\`: `B1810C17.DAT`, `B1900C07.DAT`,
      para obtener IP DHCP en la LAN doméstica y acceso directo por SSH (`:22`).
 4. **Dashboard personalizado Pathfinder 2017 (`.epk`):** calibrar sensores propios de R52
    (VQ35DD / CVT / AWD, unidades métricas °C, km/h, psi).
-5. **Mapas OSM en la copia de trabajo de la SD (`CLA-NAVI06-01`):** finalizar scan de
-   tiles GMEXN y probar append en `*_TRABAJO.img` (nunca en la maestra).
+5. **Mapas OSM en la copia de trabajo de la SD (`CLA-NAVI06-01`):** updaters
+   `pois/objct/house` creados y verificados en `fake_card`; falta aplicar el
+   fixup completo y probar en `*_TRABAJO.img` (nunca en la maestra).
+
+### Plan detallado — Ruta C (`nissan-nav-updater`), orden de ejecución
+
+1. ~~**Completar fixup del header OBJCT001 + corregir `update_house.py`**~~ **HECHO:**
+   `HEADER_OFFSET_FIELDS = (8, 9, 11, 13)` aplicado (confirmado que `[14]` es tamaño
+   LOD, no offset), `u.save()` y validación tile-relative añadidos en `update_objct.py`,
+   y `d.unused_data` + escritura in-place en slack corregidos en `update_house.py`.
+2. ~~**Tests de integración objct/house**~~ **HECHO (`tests/test_objct_house.py`):**
+   round-trip verificado sobre sintéticos y muestras reales (`0000001L/S.DAT`,
+   `B1810C17.DAT`); suite completa **22/22 pasando**.
+3. **Decodificar esquema `tipo` de OBJCT001:** clúster de códigos tipo
+   existentes + decode del gap `0x904–0x3062` → diseño de mapeo
+   categoría OSM → tipo (hoy el demo usa `DEFAULT_TIPO = 100708` donor);
+   permitir que `update_objct.py` escriba entradas de nombre/atributo junto
+   al registro de coordenadas.
+4. **Fórmula de rejilla México en `lib/tiles.py`:** derivar naming de 17
+   tiles GMEXN desde nombres + límites de región + bboxes
+   (`grid_formula_v3.json`, `tile_bbox_real.json`); actualizar `tile_name` /
+   `tile_base` / `nc_mapal_tiles` / `nc_all_tile_paths` /
+   `find_tile_for_coord`; validación con `geocode_names.py`.
+5. **Prueba en la SD real:** correr `run_update.py` contra `*_TRABAJO.img`
+   (maestra intacta), etapas `check,pois,objct,house`, revisar diff de
+   tamaños y volver a verificar con `verify_fixture_write.py` adaptado.
+6. **En el HU (ruta A en paralelo, no bloqueante):** sideload OsmAnd 1.x/2.x /
+   Sygic 10–13 / Waze 2–3 vía `App Garage` `.epk` o ADB-TCP; validar emparejamiento
+   SDP del ESP32 con la HU cuando se retome la línea de Bluetooth.
 
 ## 7. Archivos clave del proyecto
 
@@ -372,6 +445,7 @@ Análisis de muestras de la SD (`sdhdr\`: `B1810C17.DAT`, `B1900C07.DAT`,
 | `esp32_mip_idf/main/config.h.example` | Plantilla de credenciales locales (copiar a `main/config.h`, ignorado por Git) |
 | `pathfinder_inspector/` | **App Android 2.3.7 (API 10, Java puro) + `build.ps1`:** diagnóstico de arquitectura, red/USB, sensores CAN `Ygomi`, envío de reporte y consola remota `/system/bin/sh` vía ESP32 |
 | `hu_console.py` | Cliente PC del puente ESP32 `:9010` (receptor automático de reportes + terminal interactiva `/system/bin/sh`) |
+| `run_pathfinder_vm.py` | Lanzador QEMU x86 (`-snapshot` solo lectura) para `OriginalNissanPathfinderDump.img` (`/dev/ttyUSB0` `:2323`, SSH `:2222`) |
 | `esp32_mip_emulator/` | Firmware Arduino legacy (v1.3.0) y parser HMSP modular |
 | `deploy.ps1` | Script unificado de compilación, USB upload y OTA HTTP/UDP (`-Target Idf\|Arduino`) |
 | `backup_sd.ps1` | Backup 1:1 raw de la SD de mapas con verificación SHA-256 |
