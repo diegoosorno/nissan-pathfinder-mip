@@ -3,7 +3,6 @@ package com.pathfinder.dashboardr52;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.BroadcastReceiver;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -27,7 +26,6 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.lang.reflect.Method;
 import java.text.SimpleDateFormat;
@@ -36,21 +34,23 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Dashboard R52 v2.0 — Estética "Timeless Japanese Futurism" (Nissan 2025).
+ * Dashboard R52 v2.2 — Estética "Timeless Japanese Futurism" (Nissan 2025).
  * Compatible 100 % con Android 2.3.7 (API 10) en Nissan Pathfinder 2017 (800x480).
  *
  * Vistas:
  *  1) TABLERO (Clásica / Enhanced):
- *     - Clásica  : Velocímetro y tacómetro analógicos minimalistas con aros luminosos.
- *     - Enhanced : Arcos laterales futuristas + silueta central Pathfinder R52 y micro-TPMS.
- *  2) ÁGUILA / TPMS : Vista superior SUV con giro de ruedas, 4 módulos TPMS y Fuerza G.
- *  3) TÉCNICA       : Matriz viva de 42 señales CAN, FactoryConfig, GPS "ivi" y botón Term.apk.
+ *     - Clásica  : Tacómetro analógico (izq), velocímetro (0..260 km/h, der) y 2 relojes
+ *                  analógicos de temperatura (refrigerante y aceite) + 4 métricas vitales.
+ *     - Enhanced : Arcos laterales futuristas (RPM izq, velocidad der) + silueta central
+ *                  Pathfinder R52, micro-TPMS y medidores analógicos de temperatura.
+ *  2) TPMS      : Vista superior SUV con giro de ruedas, 4 módulos TPMS y Fuerza G.
+ *  3) RAW DATA  : Matriz viva de 42 señales CAN, Factory Specs y Acerca de / About.
  */
 public class MainActivity extends Activity implements SensorEventListener, LocationListener, TechInfoView.ActionsListener {
 
-    private static final int TAB_CLUSTER = 0;
-    private static final int TAB_EAGLE   = 1;
-    private static final int TAB_TECH    = 2;
+    private static final int TAB_CLUSTER  = 0;
+    private static final int TAB_TPMS     = 1;
+    private static final int TAB_RAW_DATA = 2;
 
     private static final int THEME_AUTO  = 0;
     private static final int THEME_NIGHT = 1;
@@ -62,6 +62,7 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
     private ActivityManager activityManager;
     private Method getRestrictionMethod;
     private boolean restrictionReceiverRegistered = false;
+    private int rpmResubscribeAttempts = 0;
 
     private final BroadcastReceiver restrictionReceiver = new BroadcastReceiver() {
         @Override
@@ -82,8 +83,8 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
 
     private AnalogClusterView classicView;
     private EnhancedClusterView enhancedView;
-    private EagleTpmsView eagleView;
-    private TechInfoView techView;
+    private EagleTpmsView tpmsView;
+    private TechInfoView rawDataView;
 
     private int currentTab = TAB_CLUSTER;
     private boolean enhancedCluster = false; // Alterna Clásica <-> Enhanced en TABLERO
@@ -108,8 +109,8 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
             } else if (themeMode == THEME_DAY) {
                 wantNight = false;
             } else {
-                if (canSensors.hasRealValue(CanSensors.TYPE_ILLUMI)) {
-                    wantNight = canSensors.getRealValue(CanSensors.TYPE_ILLUMI) >= 0.5f;
+                if (canSensors.hasHeadlightsSignal()) {
+                    wantNight = canSensors.isHeadlightsOn();
                 } else {
                     wantNight = true;
                 }
@@ -125,15 +126,25 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
                 } else {
                     classicView.updateFromSensors(canSensors);
                 }
-            } else if (currentTab == TAB_EAGLE) {
-                eagleView.updateFromSensors(canSensors);
-            } else if (currentTab == TAB_TECH && (frameCounter % 10 == 0)) {
-                techView.refreshData(canSensors);
+            } else if (currentTab == TAB_TPMS) {
+                tpmsView.updateFromSensors(canSensors);
+            } else if (currentTab == TAB_RAW_DATA && (frameCounter % 10 == 0)) {
+                rawDataView.refreshData(canSensors);
             }
 
             if (frameCounter % 10 == 0) {
                 pollVehicleRestrictionState();
                 updateTopStatus();
+            }
+
+            // Watchdog de RPM: si otros sensores CAN fluyen pero RPM(13) quedó sin eventos, re-suscribe
+            if (frameCounter % 50 == 0
+                    && rpmResubscribeAttempts < 3
+                    && !canSensors.isDemoMode()
+                    && canSensors.getActiveRealCount() > 0
+                    && canSensors.getEventCount(CanSensors.TYPE_ENGINE_RPM) == 0) {
+                rpmResubscribeAttempts++;
+                resubscribeRpmSensor();
             }
 
             uiHandler.postDelayed(this, 50L);
@@ -151,6 +162,7 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
         sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         I18n.sync(this);
+        syncUiNightMode(getResources() != null ? getResources().getConfiguration() : null);
         activityManager = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
         if (activityManager != null) {
             try {
@@ -174,7 +186,7 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
         topBar.setPadding(8, 2, 8, 0);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
 
-        String[] tabNames = new String[] { "TABLERO", "ÁGUILA / TPMS", "TÉCNICA" };
+        String[] tabNames = new String[] { "TABLERO", "TPMS", "RAW DATA" };
         for (int i = 0; i < 3; i++) {
             final int tabIdx = i;
             LinearLayout tabCol = new LinearLayout(this);
@@ -250,23 +262,23 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
         contentContainer = new FrameLayout(this);
         classicView  = new AnalogClusterView(this);
         enhancedView = new EnhancedClusterView(this);
-        eagleView    = new EagleTpmsView(this);
-        techView     = new TechInfoView(this, this);
+        tpmsView     = new EagleTpmsView(this);
+        rawDataView  = new TechInfoView(this, this);
 
         FrameLayout.LayoutParams fill = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.FILL_PARENT,
                 FrameLayout.LayoutParams.FILL_PARENT);
         contentContainer.addView(classicView, fill);
         contentContainer.addView(enhancedView, fill);
-        contentContainer.addView(eagleView, fill);
-        contentContainer.addView(techView, fill);
+        contentContainer.addView(tpmsView, fill);
+        contentContainer.addView(rawDataView, fill);
 
         root.addView(contentContainer, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.FILL_PARENT, 0, 1.0f));
 
         setContentView(root);
         applyThemeToAll();
-        techView.updateButtonLabels(canSensors.isDemoMode(), getThemeLabel());
+        rawDataView.updateButtonLabels(canSensors.isDemoMode(), getThemeLabel());
     }
 
     private void selectTab(int tab) {
@@ -278,14 +290,14 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
     private void updateVisibleViews() {
         classicView.setVisibility(currentTab == TAB_CLUSTER && !enhancedCluster ? View.VISIBLE : View.GONE);
         enhancedView.setVisibility(currentTab == TAB_CLUSTER && enhancedCluster ? View.VISIBLE : View.GONE);
-        eagleView.setVisibility(currentTab == TAB_EAGLE ? View.VISIBLE : View.GONE);
-        techView.setVisibility(currentTab == TAB_TECH ? View.VISIBLE : View.GONE);
+        tpmsView.setVisibility(currentTab == TAB_TPMS ? View.VISIBLE : View.GONE);
+        rawDataView.setVisibility(currentTab == TAB_RAW_DATA ? View.VISIBLE : View.GONE);
         btnStyleToggle.setVisibility(currentTab == TAB_CLUSTER ? View.VISIBLE : View.INVISIBLE);
 
-        if (currentTab == TAB_TECH) {
-            techView.refreshData(canSensors);
-        } else if (currentTab == TAB_EAGLE) {
-            eagleView.updateFromSensors(canSensors);
+        if (currentTab == TAB_RAW_DATA) {
+            rawDataView.refreshData(canSensors);
+        } else if (currentTab == TAB_TPMS) {
+            tpmsView.updateFromSensors(canSensors);
         } else if (enhancedCluster) {
             enhancedView.updateFromSensors(canSensors);
         } else {
@@ -324,28 +336,41 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
         styleTopBar();
         classicView.setNightMode(effectiveNight);
         enhancedView.setNightMode(effectiveNight);
-        eagleView.setNightMode(effectiveNight);
-        techView.setNightMode(effectiveNight);
+        tpmsView.setNightMode(effectiveNight);
+        rawDataView.setNightMode(effectiveNight);
     }
 
     private void refreshLanguageAll() {
         tabLabels[0].setText(I18n.t("TABLERO", "CLUSTER"));
-        tabLabels[1].setText(I18n.t("ÁGUILA / TPMS", "EAGLE / TPMS"));
-        tabLabels[2].setText(I18n.t("TÉCNICA", "TECH"));
+        tabLabels[1].setText("TPMS");
+        tabLabels[2].setText("RAW DATA");
         styleTopBar();
         classicView.refreshLanguage();
-        techView.refreshLanguage();
-        techView.updateButtonLabels(canSensors.isDemoMode(), getThemeLabel());
+        rawDataView.refreshLanguage();
+        rawDataView.updateButtonLabels(canSensors.isDemoMode(), getThemeLabel());
         enhancedView.invalidate();
-        eagleView.invalidate();
-        if (currentTab == TAB_TECH) {
-            techView.refreshData(canSensors);
+        tpmsView.invalidate();
+        if (currentTab == TAB_RAW_DATA) {
+            rawDataView.refreshData(canSensors);
+        }
+    }
+
+    private void syncUiNightMode(Configuration cfg) {
+        if (cfg == null) return;
+        int mode = cfg.uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        if (mode == Configuration.UI_MODE_NIGHT_YES) {
+            canSensors.uiNightMode = 2;
+        } else if (mode == Configuration.UI_MODE_NIGHT_NO) {
+            canSensors.uiNightMode = 1;
+        } else {
+            canSensors.uiNightMode = 0;
         }
     }
 
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        syncUiNightMode(newConfig);
         if (I18n.sync(this)) {
             refreshLanguageAll();
         }
@@ -373,7 +398,9 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
     protected void onResume() {
         super.onResume();
         I18n.sync(this);
+        syncUiNightMode(getResources() != null ? getResources().getConfiguration() : null);
         refreshLanguageAll();
+        rpmResubscribeAttempts = 0;
         registerAllCanSensors();
         registerIviLocation();
         pollVehicleRestrictionState();
@@ -414,19 +441,63 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
         } catch (Exception ignored) {}
     }
 
+    private static boolean isFastSensor(int type) {
+        return type == CanSensors.TYPE_EFFECTIVE_TORQUE
+                || type == CanSensors.TYPE_ENGINE_RPM
+                || type == CanSensors.TYPE_VEHICLE_SPEED
+                || type == CanSensors.TYPE_TRANSVERSAL_ACCELERATION
+                || type == CanSensors.TYPE_LONGITUDINAL_ACCELERATION
+                || type == CanSensors.TYPE_GEAR_POSITION
+                || type == CanSensors.TYPE_ACCELERATOR_PEDAL_POSITION
+                || type == CanSensors.TYPE_BRAKE_PEDAL_POSITION
+                || type == CanSensors.TYPE_STEERING_ANGLE
+                || type == CanSensors.TYPE_ENGINE_POWER;
+    }
+
     private void registerAllCanSensors() {
         if (sensorManager == null) return;
+
+        // Limpiar suscripciones previas antes de re-registrar (evita pérdida de RPM en relanzamientos del HAL Ygomi)
+        try {
+            sensorManager.unregisterListener(this);
+        } catch (Exception ignored) {}
+
+        boolean[] seen = new boolean[CanSensors.COUNT];
+        try {
+            List<Sensor> all = sensorManager.getSensorList(Sensor.TYPE_ALL);
+            if (all != null) {
+                for (int i = 0; i < all.size(); i++) {
+                    Sensor s = all.get(i);
+                    if (s == null) continue;
+                    int type = s.getType();
+                    if (type < CanSensors.TYPE_MIN || type > CanSensors.TYPE_MAX) continue;
+                    int idx = CanSensors.idx(type);
+                    if (seen[idx]) continue;
+                    seen[idx] = true;
+                    int rate = isFastSensor(type)
+                            ? SensorManager.SENSOR_DELAY_GAME
+                            : SensorManager.SENSOR_DELAY_NORMAL;
+                    try {
+                        boolean ok = sensorManager.registerListener(this, s, rate);
+                        canSensors.markRegistered(type, ok);
+                    } catch (Exception e) {
+                        canSensors.markRegistered(type, false);
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        // Respaldo con getDefaultSensor para cualquier tipo 12..53 no listado por getSensorList
         for (int type = CanSensors.TYPE_MIN; type <= CanSensors.TYPE_MAX; type++) {
+            int idx = CanSensors.idx(type);
+            if (seen[idx]) continue;
             try {
                 Sensor s = sensorManager.getDefaultSensor(type);
                 if (s != null) {
-                    int delayUs = (type == CanSensors.TYPE_ENGINE_RPM
-                            || type == CanSensors.TYPE_VEHICLE_SPEED
-                            || type == CanSensors.TYPE_STEERING_ANGLE
-                            || type == CanSensors.TYPE_TRANSVERSAL_ACCELERATION
-                            || type == CanSensors.TYPE_LONGITUDINAL_ACCELERATION)
-                            ? 100000 : 500000;
-                    boolean ok = sensorManager.registerListener(this, s, delayUs);
+                    int rate = isFastSensor(type)
+                            ? SensorManager.SENSOR_DELAY_GAME
+                            : SensorManager.SENSOR_DELAY_NORMAL;
+                    boolean ok = sensorManager.registerListener(this, s, rate);
                     canSensors.markRegistered(type, ok);
                 } else {
                     canSensors.markRegistered(type, false);
@@ -435,6 +506,18 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
                 canSensors.markRegistered(type, false);
             }
         }
+    }
+
+    private void resubscribeRpmSensor() {
+        if (sensorManager == null) return;
+        try {
+            Sensor rpm = sensorManager.getDefaultSensor(CanSensors.TYPE_ENGINE_RPM);
+            if (rpm != null) {
+                try { sensorManager.unregisterListener(this, rpm); } catch (Exception ignored) {}
+                boolean ok = sensorManager.registerListener(this, rpm, SensorManager.SENSOR_DELAY_GAME);
+                canSensors.markRegistered(CanSensors.TYPE_ENGINE_RPM, ok);
+            }
+        } catch (Exception ignored) {}
     }
 
     private void registerIviLocation() {
@@ -490,32 +573,20 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
     @Override public void onProviderDisabled(String provider) {}
 
     @Override
-    public void onOpenTerm() {
-        try {
-            Intent intent = new Intent(Intent.ACTION_MAIN);
-            intent.setComponent(new ComponentName("com.android.term", "com.android.term.Term"));
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(intent);
-        } catch (Exception e) {
-            Toast.makeText(this, I18n.t("No se pudo abrir Term.apk: ", "Could not open Term.apk: ") + e.getMessage(), Toast.LENGTH_LONG).show();
-        }
-    }
-
-    @Override
     public void onToggleDemo() {
         boolean next = !canSensors.isDemoMode();
         canSensors.setDemoMode(next);
-        techView.updateButtonLabels(next, getThemeLabel());
+        rawDataView.updateButtonLabels(next, getThemeLabel());
         updateTopStatus();
-        if (currentTab == TAB_TECH) {
-            techView.refreshData(canSensors);
+        if (currentTab == TAB_RAW_DATA) {
+            rawDataView.refreshData(canSensors);
         }
     }
 
     @Override
     public void onCycleTheme() {
         themeMode = (themeMode + 1) % 3;
-        techView.updateButtonLabels(canSensors.isDemoMode(), getThemeLabel());
+        rawDataView.updateButtonLabels(canSensors.isDemoMode(), getThemeLabel());
         if (themeMode == THEME_NIGHT) effectiveNight = true;
         else if (themeMode == THEME_DAY) effectiveNight = false;
         applyThemeToAll();

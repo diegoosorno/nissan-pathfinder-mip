@@ -94,7 +94,7 @@ public final class CanSensors {
         new Spec(19, "VS_ID_FUEL_CONSUMPTION_FINE",       "Consumo fino",            "Fuel Consump. Fine",     "uL",    0f, 20479.688f),
         new Spec(20, "VS_ID_TRANSVERSAL_ACCELERATION",    "Aceleración lateral",     "Lateral Accel (G)",      "G",     -2f, 2f),
         new Spec(21, "VS_ID_LONGITUDINAL_ACCELERATION",   "Aceleración longit.",     "Longitudinal Accel",     "G",     -2f, 2f),
-        new Spec(22, "VS_ID_GEAR_POSITION",               "Posición marcha",         "Gear Position",          "enum",  0f, 3f),
+        new Spec(22, "VS_ID_GEAR_POSITION",               "Posición marcha",         "Gear Position",          "enum",  0f, 6f),
         new Spec(23, "VS_ID_ACCELERATOR_PEDAL_POSITION",  "Pedal acelerador",        "Accelerator Pedal",      "%",     0f, 125f),
         new Spec(24, "VS_ID_BRAKE_PEDAL_POSITION",        "Pedal freno",             "Brake Pedal",            "raw",   0f, 254f),
         new Spec(25, "VS_ID_STEERING_ANGLE",              "Ángulo volante",          "Steering Angle",         "°",     -899.9f, 900f),
@@ -154,6 +154,9 @@ public final class CanSensors {
     // Estado de restricción / PKB nativo Clarion (ActivityManager.getVehicleRunningRestrictionState)
     public volatile int vehicleRestrictionState = -1;
 
+    // Modo noche reportado por Android Configuration.uiMode (0 = desconocido, 1 = día, 2 = noche)
+    public volatile int uiNightMode = 0;
+
     public CanSensors() {
         for (int i = 0; i < COUNT; i++) {
             minObs[i] = Float.MAX_VALUE;
@@ -206,10 +209,12 @@ public final class CanSensors {
         if (speed < 0f) speed = 0f;
         float rpm = (float) (1150.0 + speed * 32.0 + 750.0 * Math.max(0.0, s2));
         if (rpm > 6800f) rpm = 6800f;
+        float torque = (float) (110.0 + 185.0 * Math.max(0.0, s2));
 
         setDemo(TYPE_VEHICLE_SPEED, speed);
         setDemo(TYPE_ENGINE_RPM, rpm);
-        setDemo(TYPE_EFFECTIVE_TORQUE, (float) (110.0 + 185.0 * Math.max(0.0, s2)));
+        setDemo(TYPE_EFFECTIVE_TORQUE, torque);
+        setDemo(TYPE_ENGINE_POWER, rpm * torque);
         setDemo(TYPE_ENGINE_COOLANT_TEMPERATURE, 91.0f);
         setDemo(TYPE_ENGINE_OIL_TEMPERATURE, 98.0f);
         setDemo(TYPE_ENGINE_OIL_PRESSURE, (float) (0.24 + 0.22 * (rpm / 6500.0)));
@@ -219,12 +224,13 @@ public final class CanSensors {
         setDemo(TYPE_STEERING_ANGLE, (float) (240.0 * Math.sin(demoPhase * 0.55)));
         setDemo(TYPE_TRANSVERSAL_ACCELERATION, (float) (0.42 * Math.sin(demoPhase * 0.55)));
         setDemo(TYPE_LONGITUDINAL_ACCELERATION, (float) (0.35 * c1));
-        setDemo(TYPE_GEAR_POSITION, speed < 1.0f ? 1f : 3f);
+        setDemo(TYPE_GEAR_POSITION, speed < 1.0f ? 1f : 4f);
         setDemo(TYPE_ECO_MODE, (float) (72.0 + 18.0 * c1));
         setDemo(TYPE_AVERAGE_OF_FUEL_CONSUMPTION, 9.4f);
         setDemo(TYPE_MOMENT_FUEL_CONSUMPTION, (float) (11.5 - 5.2 * Math.max(0.0, s2)));
         setDemo(TYPE_DISTANCETOTALIZER, 118452f);
         setDemo(TYPE_ILLUMI, 1f);
+        setDemo(TYPE_IOP_ILL, 1f);
         setDemo(TYPE_FUEL_LOW, 0f);
         setDemo(TYPE_HAND_BRAKE, 0f);
 
@@ -307,6 +313,113 @@ public final class CanSensors {
         return n;
     }
 
+    /**
+     * RPM efectivas: prioriza TYPE_ENGINE_RPM (13); si no reporta o queda en 0 mientras
+     * ENGINE_POWER (32) y EFFECTIVE_TORQUE (12) indican motor en marcha, calcula RPM ≈ POWER / TORQUE.
+     */
+    public synchronized boolean hasEffectiveRpm() {
+        if (demoMode) return true;
+        int iRpm = idx(TYPE_ENGINE_RPM);
+        if (hasLive[iRpm]) return true;
+        return canDeriveRpmFromPowerTorque();
+    }
+
+    public synchronized float getEffectiveRpm() {
+        if (demoMode) return demoVal[idx(TYPE_ENGINE_RPM)];
+        int iRpm = idx(TYPE_ENGINE_RPM);
+        if (hasLive[iRpm]) {
+            float direct = liveVal[iRpm];
+            if (direct > 1f || !canDeriveRpmFromPowerTorque()) {
+                return direct;
+            }
+        }
+        if (canDeriveRpmFromPowerTorque()) {
+            float est = Math.abs(liveVal[idx(TYPE_ENGINE_POWER)] / liveVal[idx(TYPE_EFFECTIVE_TORQUE)]);
+            return est > 8000f ? 8000f : est;
+        }
+        return 0f;
+    }
+
+    public synchronized boolean isRpmDerived() {
+        if (demoMode) return false;
+        int iRpm = idx(TYPE_ENGINE_RPM);
+        if (hasLive[iRpm] && liveVal[iRpm] > 1f) return false;
+        return canDeriveRpmFromPowerTorque();
+    }
+
+    private boolean canDeriveRpmFromPowerTorque() {
+        int iPwr = idx(TYPE_ENGINE_POWER);
+        int iTrq = idx(TYPE_EFFECTIVE_TORQUE);
+        if (!hasLive[iPwr] || !hasLive[iTrq]) return false;
+        return liveVal[iPwr] > 100f && Math.abs(liveVal[iTrq]) > 5f;
+    }
+
+    /**
+     * Estado de faros / iluminación: combina TYPE_ILLUMI (27), TYPE_IOP_ILL (53)
+     * y respaldo Android Configuration.uiMode (UI_MODE_NIGHT_YES) si CAN no reporta encendido.
+     */
+    public synchronized boolean hasHeadlightsSignal() {
+        if (demoMode) return true;
+        return hasLive[idx(TYPE_ILLUMI)] || hasLive[idx(TYPE_IOP_ILL)] || uiNightMode != 0;
+    }
+
+    public synchronized boolean isHeadlightsOn() {
+        if (demoMode) return demoVal[idx(TYPE_ILLUMI)] >= 0.5f;
+        int iIll = idx(TYPE_ILLUMI);
+        int iIop = idx(TYPE_IOP_ILL);
+        boolean illOn = hasLive[iIll] && Math.abs(liveVal[iIll]) >= 0.5f;
+        boolean iopOn = hasLive[iIop] && Math.abs(liveVal[iIop]) >= 0.5f;
+        if (illOn || iopOn) return true;
+
+        boolean canEverSawIll = (hasLive[iIll] && maxObs[iIll] >= 0.5f)
+                || (hasLive[iIop] && maxObs[iIop] >= 0.5f);
+        if (!canEverSawIll && uiNightMode == 2) {
+            return true;
+        }
+        return false;
+    }
+
+    public synchronized String getHeadlightsSource() {
+        if (demoMode) return "DEMO";
+        int iIll = idx(TYPE_ILLUMI);
+        int iIop = idx(TYPE_IOP_ILL);
+        if (hasLive[iIll] && Math.abs(liveVal[iIll]) >= 0.5f) return "ILLUMI(27)";
+        if (hasLive[iIop] && Math.abs(liveVal[iIop]) >= 0.5f) return "IOP_ILL(53)";
+        boolean canEverSawIll = (hasLive[iIll] && maxObs[iIll] >= 0.5f)
+                || (hasLive[iIop] && maxObs[iIop] >= 0.5f);
+        if (!canEverSawIll && uiNightMode == 2) return "uiMode";
+        if (hasLive[iIll]) return "ILLUMI(27)";
+        if (hasLive[iIop]) return "IOP_ILL(53)";
+        if (uiNightMode != 0) return "uiMode";
+        return I18n.t("sin señal", "no signal");
+    }
+
+    /** Freno de estacionamiento vía TYPE_HAND_BRAKE (45). */
+    public synchronized boolean hasHandBrakeSignal() {
+        if (demoMode) return true;
+        return hasLive[idx(TYPE_HAND_BRAKE)];
+    }
+
+    public synchronized boolean isHandBrakeOn() {
+        if (demoMode) return demoVal[idx(TYPE_HAND_BRAKE)] >= 0.5f;
+        int i = idx(TYPE_HAND_BRAKE);
+        return hasLive[i] && Math.abs(liveVal[i]) >= 0.5f;
+    }
+
+    /** Testigo real de reserva de combustible vía FUEL_LOW (44) / DTE inválido. */
+    public synchronized boolean isFuelLow() {
+        if (hasValue(TYPE_FUEL_LOW) && Math.abs(getValue(TYPE_FUEL_LOW, 0f)) >= 0.5f) {
+            return true;
+        }
+        if (hasValue(TYPE_DISTANCE_TO_EMPTY)) {
+            float dte = getValue(TYPE_DISTANCE_TO_EMPTY, 0f);
+            if (dte >= 6553.0f) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static String formatOilPressure(float mpa) {
         float psi = mpa * 145.04f;
         float bar = mpa * 10.0f;
@@ -315,13 +428,20 @@ public final class CanSensors {
 
     public static String formatGear(float raw) {
         int g = Math.round(raw);
-        // Verificado en Pathfinder R52 2017: 1 = P (Park)
+        // Verificado en Pathfinder R52 2017: 1=P, 2=R, 3=N, 4=D, 6=L (5=S/Ds, 16..22=M1..M7)
         switch (g) {
-            case 0: return "N";
+            case 0: return "--";
             case 1: return "P";
             case 2: return "R";
-            case 3: return "D";
-            default: return String.valueOf(g);
+            case 3: return "N";
+            case 4: return "D";
+            case 5: return "S";
+            case 6: return "L";
+            default:
+                if (g >= 16 && g <= 22) {
+                    return "M" + (g - 15);
+                }
+                return String.valueOf(g);
         }
     }
 }
