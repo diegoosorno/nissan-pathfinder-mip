@@ -23,7 +23,7 @@ import java.util.Locale;
  *  - Barra inferior integrada con 2 medidores analógicos de temperatura (refrigerante C–H,
  *    aceite C–H) y cuadrícula 2×2 de telemetría (presión aceite, acelerador, volante, consumo).
  */
-public class EnhancedClusterView extends View {
+public class EnhancedClusterView extends View implements ClusterSkin {
 
     private static final float BOTTOM_BAR_H = 98f;
 
@@ -131,6 +131,22 @@ public class EnhancedClusterView extends View {
         miniHubPaint.setStyle(Paint.Style.FILL);
     }
 
+    @Override
+    public View getView() {
+        return this;
+    }
+
+    @Override
+    public String getButtonLabel() {
+        return "ENHANCED";
+    }
+
+    @Override
+    public void refreshLanguage() {
+        invalidate();
+    }
+
+    @Override
     public void setNightMode(boolean night) {
         if (this.nightMode != night) {
             this.nightMode = night;
@@ -139,6 +155,7 @@ public class EnhancedClusterView extends View {
         }
     }
 
+    @Override
     public void updateFromSensors(CanSensors s) {
         this.sensors = s;
         this.blinkTick++;

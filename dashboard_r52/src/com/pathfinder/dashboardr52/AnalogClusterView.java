@@ -18,7 +18,7 @@ import java.util.Locale;
  *  - Barra inferior con 2 medidores analógicos de temperatura (refrigerante C–H, aceite C–H)
  *    y cuadrícula 2×2 de telemetría (presión aceite, acelerador, volante y consumo).
  */
-public class AnalogClusterView extends LinearLayout {
+public class AnalogClusterView extends LinearLayout implements ClusterSkin {
 
     private final AnalogGaugeView rpmGauge;
     private final AnalogGaugeView speedGauge;
@@ -207,6 +207,17 @@ public class AnalogClusterView extends LinearLayout {
         return sep;
     }
 
+    @Override
+    public View getView() {
+        return this;
+    }
+
+    @Override
+    public String getButtonLabel() {
+        return I18n.t("CLÁSICA", "CLASSIC");
+    }
+
+    @Override
     public void refreshLanguage() {
         rpmGauge.setTitle(I18n.t("TACÓMETRO", "TACHOMETER"));
         speedGauge.setTitle(I18n.t("VELOCIDAD", "SPEED"));
@@ -242,6 +253,7 @@ public class AnalogClusterView extends LinearLayout {
         return tv;
     }
 
+    @Override
     public void setNightMode(boolean night) {
         if (this.nightMode != night) {
             this.nightMode = night;
@@ -271,7 +283,7 @@ public class AnalogClusterView extends LinearLayout {
         }
     }
 
-    /** Actualiza los valores objetivo desde CanSensors y avanza suavizado de agujas. */
+    @Override
     public void updateFromSensors(CanSensors s) {
         // Tacómetro (izquierda): CAN (13) con respaldo POWER/TORQUE si 13 no responde
         boolean hasRpm = s.hasEffectiveRpm();

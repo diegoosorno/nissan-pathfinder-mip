@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -34,15 +35,16 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Dashboard R52 v2.2 — Estética "Timeless Japanese Futurism" (Nissan 2025).
+ * Dashboard R52 v2.3 — Multi-Skin Cluster ("Timeless Japanese Futurism" + PF 2026 + NISMO GT + 80s VFD).
  * Compatible 100 % con Android 2.3.7 (API 10) en Nissan Pathfinder 2017 (800x480).
  *
  * Vistas:
- *  1) TABLERO (Clásica / Enhanced):
- *     - Clásica  : Tacómetro analógico (izq), velocímetro (0..260 km/h, der) y 2 relojes
- *                  analógicos de temperatura (refrigerante y aceite) + 4 métricas vitales.
- *     - Enhanced : Arcos laterales futuristas (RPM izq, velocidad der) + silueta central
- *                  Pathfinder R52, micro-TPMS y medidores analógicos de temperatura.
+ *  1) TABLERO (5 skins seleccionables con persistencia):
+ *     - Clásica  : Tacómetro analógico (izq), velocímetro (0..260 km/h, der) y 2 relojes de temp.
+ *     - Enhanced : Arcos laterales futuristas + silueta central Pathfinder R52 y micro-TPMS.
+ *     - PF 2026  : Diales elípticos 3D inclinados estilo Pathfinder 2026 + ADAS / SUV trasera.
+ *     - NISMO GT : MFD competición con shift lights, marcha central y diana Fuerza G.
+ *     - 80s VFD  : Tablero digital fluorescente estilo Nissan 300ZX Z31 (7-segmentos).
  *  2) TPMS      : Vista superior SUV con giro de ruedas, 4 módulos TPMS y Fuerza G.
  *  3) RAW DATA  : Matriz viva de 42 señales CAN, Factory Specs y Acerca de / About.
  */
@@ -51,6 +53,10 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
     private static final int TAB_CLUSTER  = 0;
     private static final int TAB_TPMS     = 1;
     private static final int TAB_RAW_DATA = 2;
+
+    private static final String PREFS_NAME = "openit5_dash_prefs";
+    private static final String KEY_CLUSTER_SKIN = "cluster_skin";
+    private static final int DEFAULT_SKIN_INDEX = 2; // PF 2026
 
     private static final int THEME_AUTO  = 0;
     private static final int THEME_NIGHT = 1;
@@ -77,17 +83,21 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
     private View topHorizonLine;
     private final TextView[] tabLabels = new TextView[3];
     private final View[] tabUnderlines = new View[3];
-    private Button btnStyleToggle;
+    private Button btnSkinPicker;
+    private LinearLayout skinPickerBar;
+    private View skinPickerRule;
+    private LinearLayout skinPickerContainer;
+    private Button[] skinPickerBtns;
     private TextView tvTopStatus;
     private FrameLayout contentContainer;
 
-    private AnalogClusterView classicView;
-    private EnhancedClusterView enhancedView;
+    private ClusterSkin[] clusterSkins;
     private EagleTpmsView tpmsView;
     private TechInfoView rawDataView;
 
     private int currentTab = TAB_CLUSTER;
-    private boolean enhancedCluster = false; // Alterna Clásica <-> Enhanced en TABLERO
+    private int currentSkinIndex = DEFAULT_SKIN_INDEX;
+    private boolean skinPickerOpen = false;
     private int themeMode = THEME_AUTO;
     private boolean effectiveNight = true;
 
@@ -121,11 +131,7 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
             }
 
             if (currentTab == TAB_CLUSTER) {
-                if (enhancedCluster) {
-                    enhancedView.updateFromSensors(canSensors);
-                } else {
-                    classicView.updateFromSensors(canSensors);
-                }
+                clusterSkins[currentSkinIndex].updateFromSensors(canSensors);
             } else if (currentTab == TAB_TPMS) {
                 tpmsView.updateFromSensors(canSensors);
             } else if (currentTab == TAB_RAW_DATA && (frameCounter % 10 == 0)) {
@@ -223,24 +229,31 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
             tabUnderlines[i] = underline;
         }
 
-        // Botón compacto para alternar Vista Clásica <-> Enhanced (estilo Nissan 2025)
-        btnStyleToggle = new Button(this);
-        btnStyleToggle.setText("ENHANCED");
-        btnStyleToggle.setTextSize(10.5f);
-        btnStyleToggle.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-        btnStyleToggle.setSingleLine(true);
-        btnStyleToggle.setPadding(8, 0, 8, 0);
-        btnStyleToggle.setOnClickListener(new View.OnClickListener() {
+        // Botón compacto selector de skin (click abre barra; long-click cambia rápido)
+        btnSkinPicker = new Button(this);
+        btnSkinPicker.setText("PF 2026 ▾");
+        btnSkinPicker.setTextSize(10.5f);
+        btnSkinPicker.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+        btnSkinPicker.setSingleLine(true);
+        btnSkinPicker.setPadding(6, 0, 6, 0);
+        btnSkinPicker.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                enhancedCluster = !enhancedCluster;
-                updateVisibleViews();
+                skinPickerOpen = !skinPickerOpen;
+                updateSkinPickerVisibility();
                 styleTopBar();
             }
         });
-        LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(106, 32);
+        btnSkinPicker.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View v) {
+                selectSkin((currentSkinIndex + 1) % clusterSkins.length);
+                return true;
+            }
+        });
+        LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(126, 32);
         stLp.setMargins(6, 0, 6, 2);
-        topBar.addView(btnStyleToggle, stLp);
+        topBar.addView(btnSkinPicker, stLp);
 
         tvTopStatus = new TextView(this);
         tvTopStatus.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
@@ -260,18 +273,75 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
 
         // Contenedor principal de las vistas
         contentContainer = new FrameLayout(this);
-        classicView  = new AnalogClusterView(this);
-        enhancedView = new EnhancedClusterView(this);
-        tpmsView     = new EagleTpmsView(this);
-        rawDataView  = new TechInfoView(this, this);
+        clusterSkins = new ClusterSkin[] {
+            new AnalogClusterView(this),
+            new EnhancedClusterView(this),
+            new Pathfinder2026ClusterView(this),
+            new NismoClusterView(this),
+            new RetroDigitalClusterView(this)
+        };
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        int savedSkin = prefs.getInt(KEY_CLUSTER_SKIN, DEFAULT_SKIN_INDEX);
+        if (savedSkin < 0 || savedSkin >= clusterSkins.length) {
+            savedSkin = DEFAULT_SKIN_INDEX;
+        }
+        currentSkinIndex = savedSkin;
+
+        tpmsView    = new EagleTpmsView(this);
+        rawDataView = new TechInfoView(this, this);
 
         FrameLayout.LayoutParams fill = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.FILL_PARENT,
                 FrameLayout.LayoutParams.FILL_PARENT);
-        contentContainer.addView(classicView, fill);
-        contentContainer.addView(enhancedView, fill);
+        for (int i = 0; i < clusterSkins.length; i++) {
+            contentContainer.addView(clusterSkins[i].getView(), fill);
+        }
         contentContainer.addView(tpmsView, fill);
         contentContainer.addView(rawDataView, fill);
+
+        // Barra desplegable superior de selección de skin (encima de los clusters)
+        skinPickerContainer = new LinearLayout(this);
+        skinPickerContainer.setOrientation(LinearLayout.VERTICAL);
+
+        skinPickerBar = new LinearLayout(this);
+        skinPickerBar.setOrientation(LinearLayout.HORIZONTAL);
+        skinPickerBar.setPadding(6, 5, 6, 5);
+        skinPickerBar.setGravity(Gravity.CENTER_VERTICAL);
+
+        skinPickerBtns = new Button[clusterSkins.length];
+        for (int i = 0; i < clusterSkins.length; i++) {
+            final int sIdx = i;
+            Button sb = new Button(this);
+            sb.setText(clusterSkins[i].getButtonLabel());
+            sb.setTextSize(11f);
+            sb.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+            sb.setSingleLine(true);
+            sb.setPadding(4, 0, 4, 0);
+            sb.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    selectSkin(sIdx);
+                }
+            });
+            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.FILL_PARENT, 1.0f);
+            bLp.setMargins(3, 0, 3, 0);
+            skinPickerBar.addView(sb, bLp);
+            skinPickerBtns[i] = sb;
+        }
+        skinPickerContainer.addView(skinPickerBar, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.FILL_PARENT, 46));
+
+        skinPickerRule = new View(this);
+        skinPickerContainer.addView(skinPickerRule, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.FILL_PARENT, 1));
+
+        FrameLayout.LayoutParams pickerLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.FILL_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP);
+        skinPickerContainer.setVisibility(View.GONE);
+        contentContainer.addView(skinPickerContainer, pickerLp);
 
         root.addView(contentContainer, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.FILL_PARENT, 0, 1.0f));
@@ -283,31 +353,53 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
 
     private void selectTab(int tab) {
         currentTab = tab;
+        if (currentTab != TAB_CLUSTER) {
+            skinPickerOpen = false;
+        }
         updateVisibleViews();
         styleTopBar();
     }
 
+    private void selectSkin(int idx) {
+        if (idx < 0 || idx >= clusterSkins.length) return;
+        currentSkinIndex = idx;
+        skinPickerOpen = false;
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .edit()
+                .putInt(KEY_CLUSTER_SKIN, idx)
+                .commit();
+        updateVisibleViews();
+        styleTopBar();
+    }
+
+    private void updateSkinPickerVisibility() {
+        skinPickerContainer.setVisibility(
+                (currentTab == TAB_CLUSTER && skinPickerOpen) ? View.VISIBLE : View.GONE);
+    }
+
     private void updateVisibleViews() {
-        classicView.setVisibility(currentTab == TAB_CLUSTER && !enhancedCluster ? View.VISIBLE : View.GONE);
-        enhancedView.setVisibility(currentTab == TAB_CLUSTER && enhancedCluster ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < clusterSkins.length; i++) {
+            boolean show = (currentTab == TAB_CLUSTER && i == currentSkinIndex);
+            clusterSkins[i].getView().setVisibility(show ? View.VISIBLE : View.GONE);
+        }
         tpmsView.setVisibility(currentTab == TAB_TPMS ? View.VISIBLE : View.GONE);
         rawDataView.setVisibility(currentTab == TAB_RAW_DATA ? View.VISIBLE : View.GONE);
-        btnStyleToggle.setVisibility(currentTab == TAB_CLUSTER ? View.VISIBLE : View.INVISIBLE);
+        btnSkinPicker.setVisibility(currentTab == TAB_CLUSTER ? View.VISIBLE : View.INVISIBLE);
+        updateSkinPickerVisibility();
 
         if (currentTab == TAB_RAW_DATA) {
             rawDataView.refreshData(canSensors);
         } else if (currentTab == TAB_TPMS) {
             tpmsView.updateFromSensors(canSensors);
-        } else if (enhancedCluster) {
-            enhancedView.updateFromSensors(canSensors);
         } else {
-            classicView.updateFromSensors(canSensors);
+            clusterSkins[currentSkinIndex].updateFromSensors(canSensors);
         }
     }
 
     private void styleTopBar() {
         int copper = effectiveNight ? Color.rgb(232, 126, 58) : Color.rgb(198, 92, 30);
         int cyan   = effectiveNight ? Color.rgb(56, 212, 255) : Color.rgb(0, 134, 178);
+        int crimson = Color.rgb(228, 30, 40);
         int activeTxt = effectiveNight ? Color.rgb(248, 251, 255) : Color.rgb(14, 22, 32);
         int idleTxt   = effectiveNight ? Color.rgb(116, 136, 160) : Color.rgb(92, 108, 126);
 
@@ -321,11 +413,22 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
             }
         }
 
-        btnStyleToggle.setText(enhancedCluster ? I18n.t("CLÁSICA", "CLASSIC") : "ENHANCED");
-        btnStyleToggle.setTextColor(enhancedCluster ? Color.WHITE : cyan);
-        btnStyleToggle.setBackgroundColor(enhancedCluster
-                ? copper
+        btnSkinPicker.setText(clusterSkins[currentSkinIndex].getButtonLabel() + (skinPickerOpen ? " ▴" : " ▾"));
+        btnSkinPicker.setTextColor(skinPickerOpen ? Color.WHITE : cyan);
+        btnSkinPicker.setBackgroundColor(skinPickerOpen
+                ? crimson
                 : (effectiveNight ? Color.rgb(16, 26, 38) : Color.rgb(212, 224, 238)));
+
+        skinPickerBar.setBackgroundColor(effectiveNight ? Color.rgb(10, 14, 20) : Color.rgb(220, 228, 238));
+        skinPickerRule.setBackgroundColor(effectiveNight ? Color.argb(160, 228, 30, 40) : Color.argb(160, 198, 92, 30));
+        for (int i = 0; i < skinPickerBtns.length; i++) {
+            boolean active = (i == currentSkinIndex);
+            skinPickerBtns[i].setText(clusterSkins[i].getButtonLabel());
+            skinPickerBtns[i].setTextColor(active ? Color.WHITE : (effectiveNight ? Color.rgb(212, 226, 240) : Color.rgb(28, 40, 56)));
+            skinPickerBtns[i].setBackgroundColor(active
+                    ? (i == 2 ? crimson : copper)
+                    : (effectiveNight ? Color.rgb(20, 28, 40) : Color.rgb(200, 212, 226)));
+        }
     }
 
     private void applyThemeToAll() {
@@ -334,8 +437,9 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
                 ? Color.argb(120, 56, 162, 206) : Color.argb(130, 120, 152, 180));
         tvTopStatus.setTextColor(effectiveNight ? Color.rgb(146, 198, 232) : Color.rgb(28, 44, 62));
         styleTopBar();
-        classicView.setNightMode(effectiveNight);
-        enhancedView.setNightMode(effectiveNight);
+        for (int i = 0; i < clusterSkins.length; i++) {
+            clusterSkins[i].setNightMode(effectiveNight);
+        }
         tpmsView.setNightMode(effectiveNight);
         rawDataView.setNightMode(effectiveNight);
     }
@@ -344,11 +448,12 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
         tabLabels[0].setText(I18n.t("TABLERO", "CLUSTER"));
         tabLabels[1].setText("TPMS");
         tabLabels[2].setText("RAW DATA");
+        for (int i = 0; i < clusterSkins.length; i++) {
+            clusterSkins[i].refreshLanguage();
+        }
         styleTopBar();
-        classicView.refreshLanguage();
         rawDataView.refreshLanguage();
         rawDataView.updateButtonLabels(canSensors.isDemoMode(), getThemeLabel());
-        enhancedView.invalidate();
         tpmsView.invalidate();
         if (currentTab == TAB_RAW_DATA) {
             rawDataView.refreshData(canSensors);

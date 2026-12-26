@@ -13,8 +13,8 @@
       "assetPattern": "dashboard_r52*.apk",
       "minSdk": 10,
       "supportedVehicles": ["Nissan Pathfinder R52", "Nissan/Infiniti IT Gen 5"],
-      "summaryEs": "Tablero Timeless Japanese Futurism v2.2 (Clásica y Enhanced), tacómetro izq. + 0–260 km/h der., relojes analógicos de temperatura, TPMS, 42 señales CAN y Factory Specs.",
-      "summaryEn": "Timeless Japanese Futurism gauges v2.2 (Classic & Enhanced), left tach + 0–260 km/h speedo, analog temp dials, TPMS, 42 CAN signals, and Factory Specs."
+      "summaryEs": "Tablero multi-skin v2.3 (Clásica, Enhanced, Pathfinder 2026, NISMO GT y 80s VFD), selector persistente, relojes de temperatura, TPMS, 42 señales CAN y Factory Specs.",
+      "summaryEn": "Multi-skin cluster v2.3 (Classic, Enhanced, Pathfinder 2026, NISMO GT, and 80s VFD), persistent skin picker, temp gauges, TPMS, 42 CAN signals, and Factory Specs."
     },
     {
       "id": "openit5-store",

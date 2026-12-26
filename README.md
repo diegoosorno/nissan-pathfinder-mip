@@ -26,7 +26,7 @@ Every app is **100% reversible** at the Android application layer—OEM camera 3
    ┌──────────────────────────────────────────┐
    │  Nissan / Infiniti IT Gen 5 Head Unit    │  192.168.0.2 (Android 2.3.7 / x86)
    │  • OpenIT5 Store (.epk installed once)   │  Downloads APKs + SHA-256 + OEM installer
-   │  • OpenIT5 Dash v2.2 (42 CAN + TPMS)     │  Direct CAN-bus via Ygomi HAL (no OBD-II)
+   │  • OpenIT5 Dash v2.3 (5 skins, 42 CAN)   │  Direct CAN-bus via Ygomi HAL (no OBD-II)
    │  • OpenIT5 Inspector v1.2 (diagnostics)  │  System, network, USB & sensor inspector
    └──────────────────────────────────────────┘
 ```
@@ -37,7 +37,7 @@ Every app is **100% reversible** at the Android application layer—OEM camera 3
 |---|---|---|
 | [`openit5_store/`](openit5_store/) | `org.openit5.store` v1.0 (API 10, `.epk`/`.apk`) | **Community app store on the head unit** (*Timeless Japanese Futurism* UI, auto ES/EN). Install once via FAT32 USB (`.epk`), then browse, download, verify SHA-256, and silently install/update apps over Bluetooth from `192.168.0.3:8088`. |
 | [`openit5_companion/`](openit5_companion/) | `org.openit5.companion` v1.0 (API 26–34, `.apk`) | **Modern Android companion bridge.** Pure-Java userspace **RFC 1055 SLIP + IPv4 + ICMP + TCP/HTTP** stack (`SlipTcpStack.java`) over Bluetooth Classic RFCOMM `"MIP"`, handling HAP (`:8080`/`:8090`), syncing GitHub Releases (`catalog.json`), caching APKs offline, and sideloading `+ LOCAL APK` files on `:8088`. |
-| [`dashboard_r52/`](dashboard_r52/) | `com.pathfinder.dashboardr52` v2.2 (API 10, `.epk`/`.apk`) | **OpenIT5 Dash** (*Timeless Japanese Futurism*): `CLASSIC` & `ENHANCED` gauge clusters (left tach + right `0–260 km/h` speedo, analog coolant/oil dials `C–H`), bird's-eye **`TPMS`** with live steering wheels, **`RAW DATA`** (42 CAN signals), `FACTORY SPECS`, `ABOUT` (native `"ivi"` GPS), and automatic ES/EN localization. |
+| [`dashboard_r52/`](dashboard_r52/) | `com.pathfinder.dashboardr52` v2.3 (API 10, `.epk`/`.apk`) | **OpenIT5 Dash** multi-skin cluster: 5 selectable skins (`CLASSIC`, `ENHANCED`, `PF 2026`, `NISMO GT`, `80s VFD`) with persistent skin picker, bird's-eye **`TPMS`** with live steering wheels, **`RAW DATA`** (42 CAN signals), `FACTORY SPECS`, `ABOUT` (native `"ivi"` GPS), and automatic ES/EN localization. |
 | [`pathfinder_inspector/`](pathfinder_inspector/) | `com.pathfinder.inspector` v1.2 (API 10, `.epk`/`.apk`) | **OpenIT5 Inspector**: head unit diagnostics for CPU/OS, network interfaces & ports, USB mounts, all exposed `SensorManager` CAN signals, installed apps/binaries, and optional MIP TCP host report/shell (`192.168.0.3:9009`). |
 | [`catalog.json`](catalog.json) | Schema v1 | Community app catalog consumed by **OpenIT5 Companion** and **OpenIT5 Store**. |
 | [`docs/IT5_PLATFORM_API.md`](docs/IT5_PLATFORM_API.md) | Developer Reference | IT Gen 5 platform specs: 42 CAN-bus `Sensor.TYPE_* 12..53` table, 6 `com.ygomi.permission.*` permissions, `ivi.*` metadata, `"ivi"` GPS, `FactoryConfigProvider`, and silent `PackageInstaller`. |
@@ -86,7 +86,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\pathfinder_inspector\build
 |---|---|
 | `openit5_store/` | OpenIT5 Store head unit app (API 10, pure Java) |
 | `openit5_companion/` | OpenIT5 Companion Android bridge & release cache (API 26–34, pure Java) |
-| `dashboard_r52/` | OpenIT5 Dash v2.2 telemetry cluster & TPMS app (API 10, pure Java) |
+| `dashboard_r52/` | OpenIT5 Dash v2.3 multi-skin cluster & TPMS app (API 10, pure Java) |
 | `pathfinder_inspector/` | OpenIT5 Inspector v1.2 system/network/CAN diagnostic app (API 10, pure Java) |
 | `docs/IT5_PLATFORM_API.md` | Developer reference for IT Gen 5 CAN sensors, permissions, metadata, and OEM APIs |
 | `catalog.json` | Community app catalog (schema v1) |
