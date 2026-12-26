@@ -14,7 +14,7 @@ import android.view.View;
 import java.util.Locale;
 
 /**
- * Vista 2 — Vista de Águila / TPMS estilo "Timeless Japanese Futurism":
+ * Vista 2 — TPMS estilo "Timeless Japanese Futurism":
  *  - Fondo obsidiana con patrón geométrico Kumiko ultra-sutil y anillos radar Andon.
  *  - Silueta superior de la Pathfinder R52 con contorno luminoso cian, ruedas delanteras
  *    girando en el sentido real (positivo = derecha, negativo = izquierda), puertas abiertas
@@ -216,11 +216,10 @@ public class EagleTpmsView extends View {
                 ? Math.round(s.getValue(CanSensors.TYPE_DOOR_SW, 0f)) : 0;
         int flashMask = (s != null && s.hasValue(CanSensors.TYPE_FLASH_INDICATOR))
                 ? Math.round(s.getValue(CanSensors.TYPE_FLASH_INDICATOR, 0f)) : 0;
-        boolean lightsOn = s != null && s.hasValue(CanSensors.TYPE_ILLUMI)
-                && s.getValue(CanSensors.TYPE_ILLUMI, 0f) >= 0.5f;
-        boolean hasHb = s != null && s.hasValue(CanSensors.TYPE_HAND_BRAKE);
+        boolean lightsOn = s != null && s.isHeadlightsOn();
+        boolean hasHb = s != null && s.hasHandBrakeSignal();
         float hbRaw = hasHb ? s.getValue(CanSensors.TYPE_HAND_BRAKE, 0f) : -1f;
-        boolean handBrake = hasHb && hbRaw >= 0.5f;
+        boolean handBrake = s != null && s.isHandBrakeOn();
         int vehState = (s != null) ? s.vehicleRestrictionState : -1;
 
         int colFL = statusColor(pFL, hasFL, (lowMask & 1) != 0, (flatMask & 1) != 0);

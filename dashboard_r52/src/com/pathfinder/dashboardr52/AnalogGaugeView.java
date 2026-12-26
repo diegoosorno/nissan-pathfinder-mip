@@ -154,9 +154,14 @@ public class AnalogGaugeView extends View {
         float clamped = value;
         if (clamped < minValue) clamped = minValue;
         if (clamped > maxValue) clamped = maxValue;
+        String nextNote = (note != null) ? note : "";
+        boolean dirty = (signalPresent != this.hasSignal) || !nextNote.equals(this.subNote);
         this.targetValue = signalPresent ? clamped : minValue;
         this.hasSignal = signalPresent;
-        this.subNote = (note != null) ? note : "";
+        this.subNote = nextNote;
+        if (dirty) {
+            invalidate();
+        }
     }
 
     public boolean tickAnimation() {
@@ -239,7 +244,7 @@ public class AnalogGaugeView extends View {
         hubRingPaint.setStrokeWidth(Math.max(1.5f, radius * 0.014f));
 
         boolean threeDigits = (maxValue / labelDivisor) >= 100f;
-        numberPaint.setTextSize(radius * (threeDigits ? 0.106f : 0.136f));
+        numberPaint.setTextSize(radius * (threeDigits ? 0.098f : 0.136f));
         titlePaint.setTextSize(radius * 0.096f);
         unitPaint.setTextSize(radius * 0.086f);
         digitalTxtPaint.setTextSize(radius * 0.245f);

@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "catalogName": "OpenIT5 Community Catalog",
-  "updatedAt": "2026-12-23",
+  "updatedAt": "2026-12-26",
   "apps": [
     {
       "id": "openit5-dash",
-      "name": "Dashboard R52 / OpenIT5 Dash",
+      "name": "OpenIT5 Dash",
       "packageName": "com.pathfinder.dashboardr52",
       "author": "diegoosorno",
       "category": "dashboard",
@@ -13,8 +13,8 @@
       "assetPattern": "dashboard_r52*.apk",
       "minSdk": 10,
       "supportedVehicles": ["Nissan Pathfinder R52", "Nissan/Infiniti IT Gen 5"],
-      "summaryEs": "Tablero Timeless Japanese Futurism (Clásica y Enhanced), Vista de Águila TPMS, 42 señales CAN y acceso a Term.apk.",
-      "summaryEn": "Timeless Japanese Futurism gauges (Classic & Enhanced), Bird's-Eye TPMS view, 42 CAN signals, and Term.apk launcher."
+      "summaryEs": "Tablero Timeless Japanese Futurism v2.2 (Clásica y Enhanced), tacómetro izq. + 0–260 km/h der., relojes analógicos de temperatura, TPMS, 42 señales CAN y Factory Specs.",
+      "summaryEn": "Timeless Japanese Futurism gauges v2.2 (Classic & Enhanced), left tach + 0–260 km/h speedo, analog temp dials, TPMS, 42 CAN signals, and Factory Specs."
     },
     {
       "id": "openit5-store",
@@ -31,7 +31,7 @@
     },
     {
       "id": "pathfinder-inspector",
-      "name": "IT5 System Inspector",
+      "name": "OpenIT5 Inspector",
       "packageName": "com.pathfinder.inspector",
       "author": "diegoosorno",
       "category": "tools",

@@ -1,4 +1,4 @@
-# Pathfinder Inspector (`com.pathfinder.inspector`, v1.1)
+# OpenIT5 Inspector (`com.pathfinder.inspector`, v1.2)
 
 Aplicación Android 2.3.7 (API 10, Java puro sin librerías nativas) diseñada para
 instalarse de forma nativa y reversible en el head unit **Nissan Pathfinder 2017 (IT Gen 5)**

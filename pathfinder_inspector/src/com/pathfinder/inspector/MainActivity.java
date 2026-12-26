@@ -46,7 +46,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Pathfinder Inspector (Android 2.3.7 / API 10, puro Java sin libs nativas).
+ * OpenIT5 Inspector (Android 2.3.7 / API 10, puro Java sin libs nativas).
  *
  * Recolecta arquitectura de CPU, propiedades del sistema, interfaces de red,
  * puertos TCP en escucha, módulos de kernel (drivers USB-Ethernet/WiFi),
@@ -203,7 +203,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         statusBanner.setPadding(10, 6, 10, 6);
         statusBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         statusBanner.setTypeface(Typeface.MONOSPACE);
-        statusBanner.setText("Pathfinder Inspector v1.1 | ABI=" + Build.CPU_ABI + " | Sensores=" + allSensors.size());
+        statusBanner.setText("OpenIT5 Inspector v1.2 | ABI=" + Build.CPU_ABI + " | Sensores=" + allSensors.size());
         root.addView(statusBanner);
 
         // Área desplazable de salida monoespaciada
@@ -492,7 +492,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         String ts = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
         StringBuilder full = new StringBuilder(32768);
         full.append("====================================================================\n");
-        full.append("  PATHFINDER INSPECTOR v1.1 — REPORTE COMPLETO (").append(ts).append(")\n");
+        full.append("  OPENIT5 INSPECTOR v1.2 — REPORTE COMPLETO (").append(ts).append(")\n");
         full.append("====================================================================\n\n");
         full.append(buildSystemReport()).append("\n\n");
         full.append(buildNetworkUsbReport()).append("\n\n");

@@ -17,16 +17,15 @@ import android.widget.TextView;
 import java.util.Locale;
 
 /**
- * Vista 3 — Vista Técnica y Diagnóstico:
- *  - Botón directo para abrir Term.apk (com.android.term/.Term)
- *  - Selector Modo Demo (para pruebas sin motor encendido) y Tema (Auto / Noche / Día)
- *  - Subfiltros: [42 CAN], [SOLO ACTIVOS], [FACTORY CONFIG], [GPS / SISTEMA]
+ * Vista 3 — Raw Data y Diagnóstico:
+ *  - Selector Modo Demo (para pruebas sin motor encendido), Tema (Auto / Noche / Día)
+ *    y recarga de Factory Specs
+ *  - Subfiltros: [42 CAN], [SOLO ACTIVAS], [FACTORY SPECS], [ACERCA DE / ABOUT]
  *  - Consulta en solo lectura de content://com.ygomi.FactoryConfigProvider/factoryConfig18/19/30/31.
  */
 public class TechInfoView extends LinearLayout {
 
     public interface ActionsListener {
-        void onOpenTerm();
         void onToggleDemo();
         void onCycleTheme();
     }
@@ -34,10 +33,9 @@ public class TechInfoView extends LinearLayout {
     private static final int FILTER_ALL_CAN  = 0;
     private static final int FILTER_ACTIVE   = 1;
     private static final int FILTER_FACTORY  = 2;
-    private static final int FILTER_GPS_SYS  = 3;
+    private static final int FILTER_ABOUT    = 3;
 
     private final ActionsListener listener;
-    private final Button btnTerm;
     private final Button btnDemo;
     private final Button btnTheme;
     private final Button btnRefresh;
@@ -47,7 +45,8 @@ public class TechInfoView extends LinearLayout {
 
     private int activeFilter = FILTER_ALL_CAN;
     private boolean nightMode = true;
-    private String cachedFactoryConfig = null;
+    private String cachedFactorySpecs = null;
+    private CanSensors lastSensors = null;
 
     public TechInfoView(Context ctx, ActionsListener listener) {
         super(ctx);
@@ -55,19 +54,9 @@ public class TechInfoView extends LinearLayout {
         setOrientation(VERTICAL);
         setPadding(8, 6, 8, 6);
 
-        // Barra superior de acciones rápidas
+        // Barra superior de acciones rápidas (sin botón Term.apk)
         LinearLayout actionBar = new LinearLayout(ctx);
         actionBar.setOrientation(HORIZONTAL);
-
-        btnTerm = makeActionButton(ctx, "ABRIR TERM.APK", Color.rgb(20, 96, 66));
-        btnTerm.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (TechInfoView.this.listener != null) {
-                    TechInfoView.this.listener.onOpenTerm();
-                }
-            }
-        });
 
         btnDemo = makeActionButton(ctx, "DEMO: OFF", Color.rgb(24, 34, 48));
         btnDemo.setOnClickListener(new OnClickListener() {
@@ -89,20 +78,19 @@ public class TechInfoView extends LinearLayout {
             }
         });
 
-        btnRefresh = makeActionButton(ctx, I18n.t("RELEER FACTORY", "RELOAD FACTORY"), Color.rgb(20, 62, 94));
+        btnRefresh = makeActionButton(ctx, I18n.t("RELEER SPECS", "RELOAD SPECS"), Color.rgb(20, 62, 94));
         btnRefresh.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
-                cachedFactoryConfig = readFactoryConfig(getContext());
+                cachedFactorySpecs = readFactorySpecs(getContext());
                 if (activeFilter == FILTER_FACTORY) {
-                    tvBody.setText(cachedFactoryConfig);
+                    tvBody.setText(cachedFactorySpecs);
                 }
             }
         });
 
-        addRowBtn(actionBar, btnTerm, 1.15f);
-        addRowBtn(actionBar, btnDemo, 0.95f);
-        addRowBtn(actionBar, btnTheme, 0.95f);
+        addRowBtn(actionBar, btnDemo, 1.0f);
+        addRowBtn(actionBar, btnTheme, 1.0f);
         addRowBtn(actionBar, btnRefresh, 1.0f);
         addView(actionBar, new LayoutParams(LayoutParams.FILL_PARENT, 42));
 
@@ -111,7 +99,7 @@ public class TechInfoView extends LinearLayout {
         filterBar.setOrientation(HORIZONTAL);
         filterBar.setPadding(0, 4, 0, 4);
 
-        String[] labels = new String[] { "42 SEÑALES CAN", "SOLO ACTIVAS", "FACTORY CONFIG", "GPS / SISTEMA" };
+        String[] labels = new String[] { "42 SEÑALES CAN", "SOLO ACTIVAS", "FACTORY SPECS", "ACERCA DE" };
         for (int i = 0; i < 4; i++) {
             final int idx = i;
             Button b = makeActionButton(ctx, labels[i], Color.rgb(36, 44, 58));
@@ -121,6 +109,9 @@ public class TechInfoView extends LinearLayout {
                 public void onClick(View v) {
                     activeFilter = idx;
                     styleFilterButtons();
+                    if (lastSensors != null) {
+                        refreshData(lastSensors);
+                    }
                 }
             });
             filterBtns[i] = b;
@@ -150,12 +141,11 @@ public class TechInfoView extends LinearLayout {
     }
 
     public void refreshLanguage() {
-        btnTerm.setText(I18n.t("ABRIR TERM.APK", "OPEN TERM.APK"));
-        btnRefresh.setText(I18n.t("RELEER FACTORY", "RELOAD FACTORY"));
+        btnRefresh.setText(I18n.t("RELEER SPECS", "RELOAD SPECS"));
         filterBtns[0].setText(I18n.t("42 SEÑALES CAN", "42 CAN SIGNALS"));
         filterBtns[1].setText(I18n.t("SOLO ACTIVAS", "ACTIVE ONLY"));
-        filterBtns[2].setText("FACTORY CONFIG");
-        filterBtns[3].setText(I18n.t("GPS / SISTEMA", "GPS / SYSTEM"));
+        filterBtns[2].setText("FACTORY SPECS");
+        filterBtns[3].setText(I18n.t("ACERCA DE", "ABOUT"));
     }
 
     private Button makeActionButton(Context ctx, String text, int bgColor) {
@@ -210,6 +200,7 @@ public class TechInfoView extends LinearLayout {
 
     public void refreshData(CanSensors s) {
         if (s == null) return;
+        this.lastSensors = s;
 
         tvSummary.setText(String.format(Locale.US,
                 "%s: %d/42 | CAN: %d/42 | GPS: %s | %s: %s | %s",
@@ -220,15 +211,15 @@ public class TechInfoView extends LinearLayout {
                 I18n.langCode()));
 
         if (activeFilter == FILTER_FACTORY) {
-            if (cachedFactoryConfig == null) {
-                cachedFactoryConfig = readFactoryConfig(getContext());
+            if (cachedFactorySpecs == null) {
+                cachedFactorySpecs = readFactorySpecs(getContext());
             }
-            tvBody.setText(cachedFactoryConfig);
+            tvBody.setText(cachedFactorySpecs);
             return;
         }
 
-        if (activeFilter == FILTER_GPS_SYS) {
-            tvBody.setText(buildGpsAndSystemText(s));
+        if (activeFilter == FILTER_ABOUT) {
+            tvBody.setText(buildAboutText(s));
             return;
         }
 
@@ -282,9 +273,38 @@ public class TechInfoView extends LinearLayout {
         tvBody.setText(sb.toString());
     }
 
-    private String buildGpsAndSystemText(CanSensors s) {
-        StringBuilder sb = new StringBuilder(1024);
-        sb.append(I18n.t("=== GPS NATIVO CLARION (LocationManager) ===\n", "=== CLARION NATIVE GPS (LocationManager) ===\n"));
+    private String buildAboutText(CanSensors s) {
+        StringBuilder sb = new StringBuilder(1280);
+        sb.append(I18n.t("=== ACERCA DE OPENIT5 DASH ===\n", "=== ABOUT OPENIT5 DASH ===\n"));
+        sb.append(I18n.t("Aplicación / Versión    : ", "Application / Version   : "))
+                .append("OpenIT5 Dash v2.2 (Timeless Japanese Futurism)\n");
+        sb.append(I18n.t("Paquete                 : ", "Package                 : "))
+                .append("com.pathfinder.dashboardr52\n");
+        sb.append(I18n.t("Idioma vehículo (Locale): ", "Vehicle Language        : "))
+                .append(Locale.getDefault().toString())
+                .append(" -> ").append(I18n.langCode()).append('\n');
+
+        sb.append(I18n.t("\n=== DIAGNÓSTICO DE SENSORES ===\n", "\n=== SENSOR DIAGNOSTICS ===\n"));
+        sb.append(String.format(Locale.US,
+                I18n.t("Tacómetro RPM           : %.0f rpm (evts13=%d, fuente=%s)\n",
+                       "Tachometer RPM          : %.0f rpm (evts13=%d, src=%s)\n"),
+                s.getEffectiveRpm(),
+                s.getEventCount(CanSensors.TYPE_ENGINE_RPM),
+                s.isRpmDerived() ? "POWER/TORQUE" : "RPM(13)"));
+        sb.append(String.format(Locale.US,
+                I18n.t("Faros / Iluminación     : %s (fuente=%s, uiMode=%d)\n",
+                       "Headlights / Illum.     : %s (src=%s, uiMode=%d)\n"),
+                s.isHeadlightsOn() ? "ON" : "OFF",
+                s.getHeadlightsSource(),
+                s.uiNightMode));
+        sb.append(String.format(Locale.US,
+                I18n.t("Freno de mano / PKB     : %s (evts45=%d, restrST=%s)\n",
+                       "Parking Brake / PKB     : %s (evts45=%d, restrST=%s)\n"),
+                s.hasHandBrakeSignal() ? (s.isHandBrakeOn() ? "ON" : "OFF") : I18n.t("N/D", "N/A"),
+                s.getEventCount(CanSensors.TYPE_HAND_BRAKE),
+                s.vehicleRestrictionState >= 0 ? String.valueOf(s.vehicleRestrictionState) : I18n.t("N/D", "N/A")));
+
+        sb.append(I18n.t("\n=== GPS NATIVO CLARION (LocationManager) ===\n", "\n=== CLARION NATIVE GPS (LocationManager) ===\n"));
         sb.append(I18n.t("Proveedores disponibles : ", "Available providers     : ")).append(s.gpsAllProviders).append('\n');
         sb.append(I18n.t("Proveedor en uso        : ", "Active provider         : ")).append(s.gpsProviderUsed).append('\n');
         if (s.hasGps) {
@@ -296,24 +316,17 @@ public class TechInfoView extends LinearLayout {
                              "GPS Status              : Waiting for fix from 'ivi' provider...\n"));
         }
 
-        sb.append(I18n.t("\n=== ENTORNO ANDROID / HEAD UNIT ===\n", "\n=== ANDROID / HEAD UNIT ENVIRONMENT ===\n"));
-        sb.append(I18n.t("Idioma vehículo (Locale): ", "Vehicle Language        : "))
-                .append(java.util.Locale.getDefault().toString())
-                .append(" -> ").append(I18n.langCode()).append('\n');
+        sb.append(I18n.t("\n=== HARDWARE / HEAD UNIT ===\n", "\n=== HARDWARE / HEAD UNIT ===\n"));
         sb.append(I18n.t("Modelo / Producto       : ", "Model / Product         : ")).append(Build.MODEL).append(" / ").append(Build.PRODUCT).append('\n');
         sb.append("Android / SDK           : ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
         sb.append("ABI CPU                 : ").append(Build.CPU_ABI).append('\n');
         sb.append("Fingerprint             : ").append(Build.FINGERPRINT).append('\n');
-        sb.append(I18n.t("Term.apk objetivo       : ", "Target Term.apk         : ")).append("com.android.term / com.android.term.Term\n");
-        sb.append(I18n.t("Paquete actual          : ", "Current package         : ")).append("com.pathfinder.dashboardr52 (v2.1 Futurism)\n");
-        sb.append(I18n.t("Restricción/PKB Clarion : ", "Clarion Restr./PKB      : "))
-                .append(s.vehicleRestrictionState >= 0 ? s.vehicleRestrictionState : I18n.t("no disponible", "unavailable")).append('\n');
         return sb.toString();
     }
 
-    private String readFactoryConfig(Context ctx) {
+    private String readFactorySpecs(Context ctx) {
         StringBuilder sb = new StringBuilder(2048);
-        sb.append("=== FACTORY CONFIG PROVIDER (solo lectura) ===\n");
+        sb.append(I18n.t("=== FACTORY SPECS (solo lectura) ===\n", "=== FACTORY SPECS (read-only) ===\n"));
         String[] tables = new String[] {
             "factoryConfig31",
             "factoryConfig18",
@@ -329,9 +342,9 @@ public class TechInfoView extends LinearLayout {
             try {
                 c = cr.query(Uri.parse(uriStr), null, null, null, null);
                 if (c == null) {
-                    sb.append("  (Cursor nulo — proveedor no disponible)\n");
+                    sb.append(I18n.t("  (Cursor nulo — proveedor no disponible)\n", "  (Null cursor — provider unavailable)\n"));
                 } else if (!c.moveToFirst()) {
-                    sb.append("  (Tabla vacía)\n");
+                    sb.append(I18n.t("  (Tabla vacía)\n", "  (Empty table)\n"));
                 } else {
                     int cols = c.getColumnCount();
                     int rows = 0;
@@ -353,7 +366,7 @@ public class TechInfoView extends LinearLayout {
                         }
                         rows++;
                     } while (c.moveToNext());
-                    sb.append("  [Total filas: ").append(rows).append("]\n");
+                    sb.append(I18n.t("  [Total filas: ", "  [Total rows: ")).append(rows).append("]\n");
                 }
             } catch (Exception e) {
                 sb.append("  Error: ").append(e.getClass().getSimpleName()).append(": ").append(e.getMessage()).append('\n');
