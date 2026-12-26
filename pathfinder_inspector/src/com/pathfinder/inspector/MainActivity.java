@@ -446,8 +446,8 @@ public class MainActivity extends Activity implements SensorEventListener {
                     {"127.0.0.1",   "22",   "SSH local (22)"},
                     {"127.0.0.1",   "23",   "Telnet local (23)"},
                     {"192.168.0.2", "6060", "IP SLIP HU (6060)"},
-                    {"192.168.0.3", "8080", "ESP32 SLIP HAP (8080)"},
-                    {"192.168.0.3", "1080", "ESP32 SLIP SOCKS5 (1080)"},
+                    {"192.168.0.3", "8080", "MIP SLIP HAP (8080)"},
+                    {"192.168.0.3", "8088", "OpenIT5 Store API (8088)"},
                     {"192.168.0.1", "80",   "Gateway 192.168.0.1 (80)"}
                 };
 
@@ -486,7 +486,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
 
     // -----------------------------------------------------------------------
-    // Envío del reporte completo al PC vía puente ESP32 SLIP (192.168.0.3:9009)
+    // Send full diagnostic report over MIP/SLIP TCP host (192.168.0.3:9009)
     // -----------------------------------------------------------------------
     private String buildFullReportText() {
         String ts = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
@@ -503,7 +503,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
 
     private void sendFullReportToPc() {
-        statusBanner.setText("Enviando reporte completo a ESP32 (192.168.0.3:9009) -> PC...");
+        statusBanner.setText("Sending full report to MIP host (192.168.0.3:9009)...");
         new Thread(new Runnable() {
             public void run() {
                 Socket sock = null;
@@ -521,9 +521,9 @@ public class MainActivity extends Activity implements SensorEventListener {
                     final int nbytes = data.length;
                     handler.post(new Runnable() {
                         public void run() {
-                            statusBanner.setText("REPORTE ENVIADO A PC OK (" + nbytes + " B vía ESP32:9009)");
-                            outputView.setText("Reporte completo enviado correctamente (" + nbytes + " bytes).\n\n" +
-                                    "Revisa `pathfinder_inspector_report.txt` en tu PC (hu_console.py).\n");
+                            statusBanner.setText("REPORT SENT OK (" + nbytes + " B via 192.168.0.3:9009)");
+                            outputView.setText("Full diagnostic report sent (" + nbytes + " bytes).\n\n" +
+                                    "Check the receiving MIP TCP host listener on port 9009.\n");
                             scrollView.scrollTo(0, 0);
                         }
                     });
@@ -533,7 +533,7 @@ public class MainActivity extends Activity implements SensorEventListener {
                             statusBanner.setText("Error enviando a PC: " + t.getMessage());
                             outputView.setText("No se pudo conectar a " + BRIDGE_HOST + ":" + BRIDGE_PORT + "\n" +
                                     "Error: " + t.toString() + "\n\n" +
-                                    "Verifica que el ESP32 v2.3.0-idf esté conectado por BT MIP y hu_console.py corriendo en tu PC.");
+                                    "Ensure the MIP TCP host is connected over BT MIP and listening on 192.168.0.3:9009.");
                         }
                     });
                 } finally {
@@ -546,7 +546,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
 
     // -----------------------------------------------------------------------
-    // Consola interactiva remota (/system/bin/sh) vía puente ESP32 (192.168.0.3:9009)
+    // Interactive remote shell (/system/bin/sh) over MIP TCP host (192.168.0.3:9009)
     // -----------------------------------------------------------------------
     private void stopRemoteShell() {
         shellRunning = false;
@@ -603,8 +603,8 @@ public class MainActivity extends Activity implements SensorEventListener {
 
                     handler.post(new Runnable() {
                         public void run() {
-                            statusBanner.setText("CONSOLA ACTIVA <-> PC vía ESP32:9009 (escribe en tu PC)");
-                            outputView.setText("Consola interactiva /system/bin/sh conectada a tu PC vía ESP32 (192.168.0.3:9009).\n\n" +
+                            statusBanner.setText("SHELL ACTIVE <-> MIP host 192.168.0.3:9009");
+                            outputView.setText("Interactive /system/bin/sh connected to MIP TCP host (192.168.0.3:9009).\n\n" +
                                     "Ya puedes escribir comandos directamente desde tu terminal en Windows.\n" +
                                     "Pulsa 'CERRAR SH' cuando termines.");
                         }

@@ -1,29 +1,37 @@
 # OpenIT5 Dash (`com.pathfinder.dashboardr52`, v2.2 — *Timeless Japanese Futurism*)
 
-Tablero automotriz nativo para **Nissan Pathfinder 2017 (R52, IT Gen 5 / DENSO_SD)**,
-rediseñado bajo la filosofía estética de los Nissan 2025 (Ariya / Pathfinder R53 / Murano:
-fondo obsidiana, brillo sutil *Andon*, patrón geométrico *Kumiko*, acentos cian hielo y
-cobre *Akatsuki*). Escrito en Java puro compatible con **Android 2.3.7 (API 10)** para la
-pantalla táctil apaisada de `800×480` (WVGA).
+Native automotive gauge cluster and telemetry app for **Nissan Pathfinder 2017 (R52, IT Gen 5 / `DENSO_SD`)** and compatible Nissan / Infiniti IT Gen 5 head units. Designed around Nissan's modern *Timeless Japanese Futurism* aesthetic (obsidian canvas, subtle *Andon* glow, *Kumiko* geometric pattern, ice cyan and *Akatsuki* copper accents) in **pure Java** for **Android 2.3.7 (API 10)** at `800×480` WVGA landscape.
 
-## Vistas incluidas
+Includes automatic bilingual UI localization (**English / Spanish**) matching the vehicle's system language.
 
-1. **`TABLERO` / `CLUSTER` con selector instantáneo `CLÁSICA` ↔ `ENHANCED`:**
-   - **Vista Clásica:** tacómetro (`0–8 ×1000 RPM`, zona roja `6500 RPM`, con recuperación automática de suscripción y respaldo `POWER/TORQUE`) a la izquierda y velocímetro (`0–260 km/h`) a la derecha, marcha calibrada en vivo (`1=P, 2=R, 3=N, 4=D, 6=L` + valor crudo `CAN:`), odómetro, DTE y barra inferior *Horizon* con **2 medidores analógicos de temperatura** (refrigerante `C–H` y aceite `C–H`) más cuadrícula 2×2 de telemetría.
-   - **Vista Enhanced (Nissan 2025):** arcos laterales futuristas tipo paréntesis (RPM/par a la izquierda, `0–260 km/h` a la derecha) dejando abierto el escenario central con la silueta de la Pathfinder R52, ruedas delanteras giratorias, micro-etiquetas TPMS en las 4 llantas, línea de horizonte y 2 medidores analógicos de temperatura inferiores.
-2. **`TPMS` (Vista superior SUV):**
-   - Silueta superior con contorno luminoso cian, **ruedas delanteras girando en sentido real** (`TYPE_STEERING_ANGLE = 25`), faros (`ILLUMI 27` / `IOP_ILL 53` / `uiMode`), puertas abiertas (`DOOR_SW 50`) y direccionales (`FLASH_INDICATOR 51`).
-   - **4 módulos HUD TPMS individuales** (`FL`, `FR`, `RL`, `RR`) en PSI, kPa y bar, panel de Fuerza G y pie de diagnóstico (`HB(45)` + estado nativo Clarion `ST`).
-3. **`RAW DATA` (Diagnóstico y herramientas):**
-   - Modo **`DEMO: ON/OFF`**, selector **`TEMA: AUTO / NOCHE / DÍA`** y recarga de **`FACTORY SPECS`**.
-   - Matriz compacta de 1 línea por sensor para las **42 señales CAN (`TYPE 12..53`)**, filtro `SOLO ACTIVAS` / `ACTIVE ONLY`, **`FACTORY SPECS`** (`FactoryConfigProvider`) y **`ACERCA DE` / `ABOUT`** (GPS `"ivi"`, diagnóstico de sensores y hardware HU).
+---
 
-## Compilación y empaquetado `.epk`
+## Views
+
+1. **`CLUSTER` / `TABLERO` (instant `CLASSIC` ↔ `ENHANCED` toggle):**
+   - **Classic view:** Left tachometer (`0–8 ×1000 RPM`, `6500 RPM` redline, automatic subscription watchdog, `POWER/TORQUE` fallback) and right speedometer (`0–260 km/h`), live calibrated gear indicator (`1=P, 2=R, 3=N, 4=D, 6=L` plus raw `CAN:` value), odometer, DTE, and bottom *Horizon* bar with **2 analog temperature dials** (coolant `C–H` and oil `C–H`) plus a 2×2 telemetry grid.
+   - **Enhanced view:** Futuristic lateral parenthesis arcs (RPM/torque left, `0–260 km/h` right) framing a top-down vehicle silhouette with live turning front wheels, 4-wheel TPMS micro-labels, horizon divider, and 2 lower analog temperature dials.
+2. **`TPMS` (bird's-eye SUV view):**
+   - Top-down silhouette with cyan rim glow, **front wheels rotating with real steering direction** (`TYPE_STEERING_ANGLE = 25`), headlights (`ILLUMI 27` / `IOP_ILL 53` / `uiMode`), open doors (`DOOR_SW 50`), and turn signals (`FLASH_INDICATOR 51`).
+   - **4 individual TPMS HUD cards** (`FL`, `FR`, `RL`, `RR`) displaying PSI, kPa, and bar, a G-Force meter, and diagnostic footer (`HB(45)` + native status).
+3. **`RAW DATA` (diagnostics & settings):**
+   - **`DEMO: ON/OFF`**, **`THEME: AUTO / NIGHT / DAY`**, and **`FACTORY SPECS`** reload controls.
+   - Compact 1-line-per-sensor matrix for all **42 CAN-bus signals (`TYPE 12..53`)** with **`ACTIVE ONLY`** filter, **`FACTORY SPECS`** (`FactoryConfigProvider`), and **`ABOUT`** (native `"ivi"` GPS, sensor diagnostics, and head unit hardware info).
+
+---
+
+## Installation
+
+- **Recommended (wireless):** Install directly from **OpenIT5 Store** via **OpenIT5 Companion**.
+- **USB (`.epk`):** Copy `dashboard_r52/build/dashboard_r52.epk` to the root of a **FAT32** USB drive and install from **App Garage → App Garage Settings → Install App from USB**.
+
+---
+
+## Building Locally
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\dashboard_r52\build.ps1
-# Genera: dashboard_r52/build/dashboard_r52.epk
+powershell -NoProfile -ExecutionPolicy Bypass -File .\dashboard_r52\build.ps1
+# Outputs:
+#   dashboard_r52/build/dashboard_r52.apk
+#   dashboard_r52/build/dashboard_r52.epk
 ```
-
-Copiar `dashboard_r52\build\dashboard_r52.epk` a la raíz de una memoria USB FAT32 e
-instalar desde **App Garage → App Garage Settings → Install App from USB**.

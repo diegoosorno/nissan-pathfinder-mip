@@ -1,43 +1,32 @@
-# Credenciales y parámetros locales del ESP32 (usar config.h.example como plantilla)
-esp32_mip_emulator/config.h
-esp32_mip_idf/main/config.h
+# Local environment overrides and secrets
 .env.local
+config.h
+sdkconfig*
+.pio/
 
-# Artefactos de compilación de Arduino/PlatformIO/ESP-IDF/Android
-esp32_mip_emulator/build/
-esp32_mip_idf/.pio/
-esp32_mip_idf/build/
-esp32_mip_idf/sdkconfig
-esp32_mip_idf/sdkconfig.old
-esp32_mip_idf/sdkconfig.esp32dev
-pathfinder_inspector/build/
-pathfinder_inspector/keystore.ks
-dashboard_r52/build/
-dashboard_r52/keystore.ks
+# Android build artifacts and signing keystores
 openit5_store/build/
 openit5_store/keystore.ks
 openit5_companion/build/
 openit5_companion/keystore.ks
+dashboard_r52/build/
+dashboard_r52/keystore.ks
+pathfinder_inspector/build/
+pathfinder_inspector/keystore.ks
 release_dist/
 build/
-*.o
-*.a
-*.elf
-*.map
-*.merged.bin
 
-# Capturas de logs y volcados generados localmente
-esp32_capturas/
+# Locally generated diagnostic reports
 pathfinder_inspector_report.txt
 pathfinder_live_shell_dump.txt
 
-# Imágenes 1:1 de la SD del HU (varios GB, no subir al repo)
+# Local backups and extracted archives (never commit)
 sd_backup/
 *.img
 vm_cache/
 dump_extracted/
 
-# Herramientas descargadas, repos externos clonados y cachés de Python
+# External tools, cloned repos, and Python caches
 jadx/
 nissan-nav-updater/
 appgarage-dash/

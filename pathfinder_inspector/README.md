@@ -1,39 +1,41 @@
 # OpenIT5 Inspector (`com.pathfinder.inspector`, v1.2)
 
-Aplicación Android 2.3.7 (API 10, Java puro sin librerías nativas) diseñada para
-instalarse de forma nativa y reversible en el head unit **Nissan Pathfinder 2017 (IT Gen 5)**
-mediante **App Garage → App Garage Settings → Install App from USB** (paquete `.epk`).
+Pure-Java Android 2.3.7 (API 10) diagnostic utility for **Nissan and Infiniti IT Gen 5** head units. Inspects system architecture, network interfaces, USB mounts, and live CAN-bus sensors—reversible and requiring no system modifications.
 
-## Funcionalidades
-- **`SISTEMA`:** arquitectura de CPU (`i686`/`x86`), `/proc/cpuinfo`, `/proc/meminfo`,
-  `uname -a`, resolución de pantalla, `id`, verificación de `su`/`busybox` y `getprop`.
-- **`RED/USB`:** interfaces de red (`lo`, `navi0`, `audio0`, `sl0`), rutas, puertos TCP
-  en escucha decodificados (`/proc/net/tcp`), módulos del kernel (`/proc/modules`),
-  drivers USB (`cdc_ether`, `usbnet`, etc.), dispositivos USB, `/proc/mounts` y `/dev/tty*`.
-- **`SENSORES`:** lectura en vivo de todos los sensores expuestos por `SensorManager`
-  (incluyendo señales CAN-bus `Ygomi` con permiso `com.ygomi.permission.IVI_CAN_READ`).
-- **`APPS/BIN`:** binarios en `/system/bin` y `/system/xbin`, procesos (`ps`) y paquetes.
-- **`ENVIAR PC`:** envía el reporte completo por TCP hacia el puente del ESP32
-  (`192.168.0.3:9009` ↔ WiFi `:9010`), recibido y guardado automáticamente por `hu_console.py`.
-- **`CONSOLA PC`:** abre una sesión interactiva `/system/bin/sh` hacia `192.168.0.3:9009`
-  accesible desde la PC con `python hu_console.py`.
-- **`USB`:** intenta guardar copia local en montajes escribibles (nota: en Pathfinder
-  la USB FAT32 se monta en `/data/system/tmp/sdb1` con `fmask=0022` de `root`, por lo que
-  la ruta recomendada de extracción es `ENVIAR PC`).
+---
 
-## Compilación y empaquetado `.epk`
+## Features
 
-Requisitos:
+- **`SYSTEM`:** CPU architecture (`i686`/`x86`), `/proc/cpuinfo`, `/proc/meminfo`, `uname -a`, screen resolution, `id`, `su`/`busybox` availability, and `getprop`.
+- **`NET/USB`:** Network interfaces (`lo`, `navi0`, `audio0`, `sl0`), routing table, decoded listening TCP sockets (`/proc/net/tcp`), loaded kernel modules (`/proc/modules`), USB devices, `/proc/mounts`, and `/dev/tty*`.
+- **`SENSORS`:** Live readout of all sensors exposed by `SensorManager`, including Ygomi CAN-bus signals (`com.ygomi.permission.IVI_CAN_READ`).
+- **`APPS/BIN`:** Binaries in `/system/bin` and `/system/xbin`, running processes (`ps`), and installed packages.
+- **`TCP PROBE`:** Checks TCP connectivity to localhost, `192.168.0.2`, and the MIP/SLIP host (`192.168.0.3` HAP `:8080` and **OpenIT5 Store API `:8088`**).
+- **`ENVIAR PC` / `CONSOLA PC`:** Optional report upload and interactive `/system/bin/sh` session over a MIP TCP host listener on `192.168.0.3:9009`.
+- **`USB`:** Attempts to write a diagnostic report to writable mounted storage.
+
+---
+
+## Installation
+
+- **Recommended (wireless):** Install directly from **OpenIT5 Store** via **OpenIT5 Companion**.
+- **USB (`.epk`):** Copy `pathfinder_inspector/build/pathfinder_inspector.epk` to the root of a **FAT32** USB drive and install from **App Garage → App Garage Settings → Install App from USB**.
+
+---
+
+## Building Locally
+
+### Prerequisites
 - OpenJDK 17 (`javac`, `keytool`)
-- Android SDK command-line tools (`build-tools;34.0.0`, `platforms;android-34`)
+- Android SDK (`build-tools;34.0.0`, `platforms;android-34`)
 - Python 3 + `cryptography`
-- `appgarage-dash/tools/epk_tool.py` y `appgarage-dash/keys/obu_cert.pem` (`IT5.YGOMI.COM CA`)
+- External `appgarage-dash/tools/epk_tool.py` and `appgarage-dash/keys/obu_cert.pem`
 
 ```powershell
-.\pathfinder_inspector\build.ps1
-# Genera: pathfinder_inspector/build/pathfinder_inspector.epk
+powershell -NoProfile -ExecutionPolicy Bypass -File .\pathfinder_inspector\build.ps1
+# Outputs:
+#   pathfinder_inspector/build/pathfinder_inspector.apk
+#   pathfinder_inspector/build/pathfinder_inspector.epk
 ```
 
-> `build/` y `keystore.ks` están ignorados en `.gitignore`. Conserva tu `keystore.ks`
-> local para que las actualizaciones con mayor `versionCode` se instalen encima sin
-> desinstalar la app previa.
+> `build/` and `keystore.ks` are gitignored. Preserve your local `keystore.ks` so newer builds with a higher `versionCode` update in place.

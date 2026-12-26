@@ -15,14 +15,14 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Pila RFC 1055 SLIP + IPv4 + ICMP + TCP HTTP en espacio de usuario (Java puro).
+ * Userspace RFC 1055 SLIP + IPv4 + ICMP + TCP/HTTP stack (pure Java).
  *
- * Emula el extremo "teléfono" (192.168.0.3) frente al head unit Nissan/Infiniti IT Gen 5
- * (192.168.0.2) sobre un enlace Bluetooth Classic RFCOMM "MIP" sin requerir root ni ESP32.
+ * Emulates the phone endpoint (192.168.0.3) against a Nissan/Infiniti IT Gen 5 head unit
+ * (192.168.0.2) over Bluetooth Classic RFCOMM "MIP" without root or external hardware.
  *
- * Puertos atendidos:
- *  - 8080 / 8090 : HAP (Handset Access Protocol) para mantener vivo el enlace MIP.
- *  - 8088        : API HTTP de OpenIT5 Store (/api/ping, /api/catalog, /api/download/<id>).
+ * Handled ports:
+ *  - 8080 / 8090 : HAP (Handset Access Protocol) to keep the MIP link active.
+ *  - 8088        : OpenIT5 Store HTTP API (/api/ping, /api/catalog, /api/download/<id>).
  */
 public final class SlipTcpStack {
 
