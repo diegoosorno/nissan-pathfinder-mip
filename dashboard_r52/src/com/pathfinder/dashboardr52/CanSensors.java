@@ -351,7 +351,7 @@ public final class CanSensors {
         int iPwr = idx(TYPE_ENGINE_POWER);
         int iTrq = idx(TYPE_EFFECTIVE_TORQUE);
         if (!hasLive[iPwr] || !hasLive[iTrq]) return false;
-        return liveVal[iPwr] > 100f && Math.abs(liveVal[iTrq]) > 5f;
+        return liveVal[iPwr] > 100f && Math.abs(liveVal[iTrq]) >= 15f;
     }
 
     /**
@@ -406,18 +406,9 @@ public final class CanSensors {
         return hasLive[i] && Math.abs(liveVal[i]) >= 0.5f;
     }
 
-    /** Testigo real de reserva de combustible vía FUEL_LOW (44) / DTE inválido. */
+    /** Testigo real de reserva de combustible vía FUEL_LOW (44). */
     public synchronized boolean isFuelLow() {
-        if (hasValue(TYPE_FUEL_LOW) && Math.abs(getValue(TYPE_FUEL_LOW, 0f)) >= 0.5f) {
-            return true;
-        }
-        if (hasValue(TYPE_DISTANCE_TO_EMPTY)) {
-            float dte = getValue(TYPE_DISTANCE_TO_EMPTY, 0f);
-            if (dte >= 6553.0f) {
-                return true;
-            }
-        }
-        return false;
+        return hasValue(TYPE_FUEL_LOW) && Math.abs(getValue(TYPE_FUEL_LOW, 0f)) >= 0.5f;
     }
 
     public static String formatOilPressure(float mpa) {

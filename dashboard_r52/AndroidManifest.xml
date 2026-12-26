@@ -13,7 +13,7 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
     <application
-        android:label="Dashboard R52"
+        android:label="OpenIT5 Dash"
         android:icon="@drawable/ic_launcher"
         android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
         android:allowBackup="true">
@@ -35,7 +35,7 @@
 
         <activity
             android:name=".MainActivity"
-            android:label="Dashboard R52"
+            android:label="OpenIT5 Dash"
             android:icon="@drawable/ic_launcher"
             android:screenOrientation="landscape"
             android:configChanges="uiMode|locale|orientation|keyboardHidden"

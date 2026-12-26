@@ -275,9 +275,9 @@ public class TechInfoView extends LinearLayout {
 
     private String buildAboutText(CanSensors s) {
         StringBuilder sb = new StringBuilder(1280);
-        sb.append(I18n.t("=== ACERCA DE DASHBOARD R52 ===\n", "=== ABOUT DASHBOARD R52 ===\n"));
+        sb.append(I18n.t("=== ACERCA DE OPENIT5 DASH ===\n", "=== ABOUT OPENIT5 DASH ===\n"));
         sb.append(I18n.t("Aplicación / Versión    : ", "Application / Version   : "))
-                .append("Dashboard R52 v2.2 (Timeless Japanese Futurism)\n");
+                .append("OpenIT5 Dash v2.2 (Timeless Japanese Futurism)\n");
         sb.append(I18n.t("Paquete                 : ", "Package                 : "))
                 .append("com.pathfinder.dashboardr52\n");
         sb.append(I18n.t("Idioma vehículo (Locale): ", "Vehicle Language        : "))

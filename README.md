@@ -26,8 +26,8 @@ Nació de la ingeniería inversa en vivo de un **Nissan Pathfinder 2017 (Exclusi
    ┌───────────────────────────────────────┐
    │  Head Unit Nissan/Infiniti IT Gen 5   │  ← 192.168.0.2 (Android 2.3.7 / x86)
    │  • OpenIT5 Store (.epk instalado 1x)  │    Descarga APKs + SHA-256 + PackageInstaller OEM
-   │  • Dashboard R52 v2.1 (42 CAN + TPMS) │    Lectura directa CAN-bus (Ygomi HAL, sin OBD-II)
-   │  • IT5 System Inspector / Term.apk    │
+   │  • OpenIT5 Dash v2.2 (42 CAN + TPMS)  │    Lectura directa CAN-bus (Ygomi HAL, sin OBD-II)
+   │  • OpenIT5 Inspector                  │
    └───────────────────────────────────────┘
 ```
 
@@ -37,15 +37,15 @@ Nació de la ingeniería inversa en vivo de un **Nissan Pathfinder 2017 (Exclusi
 |---|---|---|
 | [`openit5_store/`](openit5_store/) | `org.openit5.store` (API 10, `.epk`/`.apk`) | **Tienda comunitaria en el vehículo** (estética *Timeless Japanese Futurism*, ES/EN automático). Se instala **una sola vez** por USB FAT32 (`.epk`) y después descarga, verifica por SHA-256 e instala/actualiza apps vía Bluetooth desde `192.168.0.3:8088` usando el `PackageInstaller` nativo silencioso del HU. |
 | [`openit5_companion/`](openit5_companion/) | `org.openit5.companion` (API 26–34, `.apk`) | **App puente para teléfono Android moderno.** Implementa en espacio de usuario (`SlipTcpStack.java`) la pila completa **RFC 1055 SLIP + IPv4 + ICMP + TCP/HTTP** sobre Bluetooth Classic RFCOMM `"MIP"`, atendiendo el handshake HAP OEM (`:8080`/`:8090`) y sirviendo el catálogo comunitario de GitHub Releases (`catalog.json`) + APKs locales en `:8088` sin necesidad de ESP32 ni USB. |
-| [`dashboard_r52/`](dashboard_r52/) | `com.pathfinder.dashboardr52` (v2.1, API 10) | **Tablero *Timeless Japanese Futurism*** (ver [`dashboard_r52/README.md`](dashboard_r52/README.md)): vistas `CLÁSICA` y `ENHANCED` (Nissan 2025), vista superior **`ÁGUILA / TPMS`** con giro real de ruedas (`TYPE_STEERING_ANGLE = 25`), puertas y direccionales, pestaña **`TÉCNICA`** con las **42 señales CAN**, `FactoryConfigProvider`, GPS nativo `"ivi"`, idioma ES/EN automático y botón directo para abrir **`Term.apk`** oculto de fábrica. |
-| [`catalog.json`](catalog.json) | Schema v1 | **Catálogo comunitario de aplicaciones OpenIT5** (Dashboard R52, OpenIT5 Store, IT5 System Inspector, AppGarage Dash y futuras contribuciones). |
+| [`dashboard_r52/`](dashboard_r52/) | `com.pathfinder.dashboardr52` (v2.2, API 10) | **OpenIT5 Dash (*Timeless Japanese Futurism*)** (ver [`dashboard_r52/README.md`](dashboard_r52/README.md)): vistas `CLÁSICA` y `ENHANCED` (Nissan 2025) con tacómetro a la izquierda y velocímetro `0–260 km/h` a la derecha, relojes analógicos de temperatura (`C–H`), vista **`TPMS`** con giro real de ruedas (`TYPE_STEERING_ANGLE = 25`), puertas y direccionales, pestaña **`RAW DATA`** con las **42 señales CAN**, `FACTORY SPECS` (`FactoryConfigProvider`), `ABOUT` (GPS nativo `"ivi"`, diagnóstico de sensores) e idioma ES/EN automático. |
+| [`catalog.json`](catalog.json) | Schema v1 | **Catálogo comunitario de aplicaciones OpenIT5** (OpenIT5 Dash, OpenIT5 Store, OpenIT5 Inspector, AppGarage Dash y futuras contribuciones). |
 | [`re_apks_fabrica.md`](re_apks_fabrica.md) | Documentación técnica | **Ingeniería inversa de `/system` (`p5`):** mapa completo de los **42 sensores CAN** (`Sensor.TYPE_*` `12..53`) en `sensors.default.so`, los 6 permisos `com.ygomi.permission.*` (`dangerous`), metadatos `ivi.*`, proveedor GPS `"ivi"`, `FactoryConfigProvider`, pantallas nativas Clarion y descubrimiento de `Term.apk`. |
 
 ### Inicio rápido OpenIT5 (instalación en el vehículo)
 
 1. **Una sola vez por USB:** compila [`openit5_store/build.ps1`](openit5_store/build.ps1) (o descarga el release `openit5_store.epk`), cópialo a la raíz de una memoria USB FAT32 e instálalo desde **App Garage → App Garage Settings → Install App from USB**.
 2. **En tu teléfono Android (8–16):** instala `openit5_companion.apk` (compilado con [`openit5_companion/build.ps1`](openit5_companion/build.ps1)), empareja el teléfono por Bluetooth con el vehículo y activa el puente MIP.
-3. **Sin volver a usar USB:** abre **OpenIT5 Store** en la pantalla del vehículo, pulsa **ACTUALIZAR** e instala o actualiza **Dashboard R52** y cualquier app del catálogo comunitario directamente por Bluetooth.
+3. **Sin volver a usar USB:** abre **OpenIT5 Store** en la pantalla del vehículo, pulsa **ACTUALIZAR** e instala o actualiza **OpenIT5 Dash** y cualquier app del catálogo comunitario directamente por Bluetooth.
 
 ```powershell
 # Compilar aplicaciones OpenIT5 (Java puro, sin Gradle ni Android Studio)
@@ -76,7 +76,7 @@ Todo el trabajo base de ingeniería inversa, hardware ESP32, emulación offline 
 | `catalog.json` | Catálogo comunitario OpenIT5 (schema v1) consumido por OpenIT5 Companion y Store |
 | `openit5_store/` | **OpenIT5 Store (API 10, `.epk`/`.apk`):** cliente de tienda en el head unit con descarga por Bluetooth SLIP, verificación SHA-256 e instalación silenciosa OEM |
 | `openit5_companion/` | **OpenIT5 Companion (API 26–34, `.apk`):** app Android puente con pila SLIP/IPv4/TCP/HTTP en Java puro (`SlipTcpStack.java`) sobre RFCOMM `"MIP"` |
-| `dashboard_r52/` | **Dashboard R52 / OpenIT5 Dash (v2.1, API 10, `.epk`/`.apk`):** tablero *Timeless Japanese Futurism* (Clásica / Enhanced), Vista de Águila TPMS, 42 señales CAN y acceso a `Term.apk` |
+| `dashboard_r52/` | **OpenIT5 Dash (v2.2, API 10, `.epk`/`.apk`):** tablero *Timeless Japanese Futurism* (Clásica / Enhanced), tacómetro izq. + `0–260 km/h` der., relojes analógicos de temperatura, TPMS, 42 señales CAN, Factory Specs y diagnóstico About |
 | `re_apks_fabrica.md` | Ingeniería inversa completa de `/system` (`p5`): 58 APKs, HAL `sensors.default.so` (42 sensores CAN), permisos `com.ygomi.permission.*`, GPS `"ivi"`, `FactoryConfigProvider` y `Term.apk` |
 | `BITACORA.md` | Log cronológico completo: objetivos, decisiones, hitos, problemas y soluciones |
 | `CONTRIBUTING.md` | Guía de contribución (ES/EN): añadir apps a `catalog.json`, enviar perfiles CAN por vehículo y reglas de seguridad/privacidad |
@@ -84,7 +84,7 @@ Todo el trabajo base de ingeniería inversa, hardware ESP32, emulación offline 
 | `protocolo_bt_hap.md` | Especificación del protocolo BT/MIP (SLIP RFC 1055, framing HMSP, handshakes `0x8001`–`0x8003`, msg `0x0014` HU_INFO, mensajes binarios) |
 | `menu_ingenieria.md` | Menú de ingeniería, `build.prop`, UART y checklist de sideload |
 | `esp32_mip_idf/` | **Firmware principal ESP-IDF 5.3.1 (v2.3.0-idf, PlatformIO):** emulador completo de Smartphone (`CoD 0x5A020C`, A2DP Source, HFP AG, servidor RFCOMM `"MIP"` + UUID SDP 128-bit), interfaz LwIP SLIP (`192.168.0.3/24`), servidor HAP `:8080`/`:8090`, proxy SOCKS4/5 `:1080`, puente TCP `:9009<->:9010` y OTA nativo con rollback |
-| `pathfinder_inspector/` | **App Android 2.3.7 (API 10, Java puro, v1.1) + `build.ps1`:** diagnóstico de arquitectura, red/USB, sensores CAN-bus `Ygomi`, envío de reportes y consola `/system/bin/sh` vía puente ESP32 (empaquetada en `.epk` para USB FAT32) |
+| `pathfinder_inspector/` | **OpenIT5 Inspector (v1.2, API 10, `.epk`/`.apk`) + `build.ps1`:** diagnóstico de arquitectura, red/USB, sensores CAN-bus `Ygomi`, envío de reportes y consola `/system/bin/sh` vía puente ESP32 (empaquetada en `.epk` para USB FAT32) |
 | `hu_console.py` | Cliente PC del puente ESP32 `:9010` (guarda reportes `pathfinder_inspector_report.txt` y abre terminal interactiva `/system/bin/sh`) |
 | `run_pathfinder_vm.py` | Lanzador QEMU x86 (`-snapshot` solo lectura) para emulación offline con consola `:2323` y SSH `:2222` |
 | `esp32_mip_emulator/` | Firmware Arduino legacy (v1.3.0, SPP estándar `0x1101`) |

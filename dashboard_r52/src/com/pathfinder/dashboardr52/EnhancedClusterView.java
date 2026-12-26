@@ -278,11 +278,22 @@ public class EnhancedClusterView extends View {
         unitPaint.setColor(mutedTxt);
         canvas.drawText("RPM", lTextX, midY + 33f, unitPaint);
 
-        if (s != null && s.hasValue(CanSensors.TYPE_EFFECTIVE_TORQUE)) {
-            smallMonoPaint.setTextAlign(Paint.Align.CENTER);
-            smallMonoPaint.setColor(copper);
-            canvas.drawText(String.format(Locale.US, "%.0f N·m", s.getValue(CanSensors.TYPE_EFFECTIVE_TORQUE, 0f)),
-                    lTextX, midY + 53f, smallMonoPaint);
+        if (s != null) {
+            boolean hasTrq = s.hasValue(CanSensors.TYPE_EFFECTIVE_TORQUE);
+            boolean estRpm = s.isRpmDerived();
+            if (hasTrq || estRpm) {
+                String rpmNote;
+                if (hasTrq && estRpm) {
+                    rpmNote = String.format(Locale.US, "%.0f N·m · EST", s.getValue(CanSensors.TYPE_EFFECTIVE_TORQUE, 0f));
+                } else if (hasTrq) {
+                    rpmNote = String.format(Locale.US, "%.0f N·m", s.getValue(CanSensors.TYPE_EFFECTIVE_TORQUE, 0f));
+                } else {
+                    rpmNote = "EST";
+                }
+                smallMonoPaint.setTextAlign(Paint.Align.CENTER);
+                smallMonoPaint.setColor(copper);
+                canvas.drawText(rpmNote, lTextX, midY + 53f, smallMonoPaint);
+            }
         }
 
         // 4. Arco Derecho — VELOCIDAD (0..260 km/h, de 54° hacia arriba -108° hasta -54°)
@@ -398,8 +409,12 @@ public class EnhancedClusterView extends View {
         boolean hasCool = s != null && s.hasValue(CanSensors.TYPE_ENGINE_COOLANT_TEMPERATURE);
         boolean hasOil  = s != null && s.hasValue(CanSensors.TYPE_ENGINE_OIL_TEMPERATURE);
 
-        String coolTxt = hasCool ? String.format(Locale.US, "%.0f °C", dispCoolant) : "--- °C";
-        String oilTxt  = hasOil  ? String.format(Locale.US, "%.0f °C", dispOilTemp) : "--- °C";
+        String coolTxt = hasCool
+                ? String.format(Locale.US, "%.0f °C", s.getValue(CanSensors.TYPE_ENGINE_COOLANT_TEMPERATURE, 0f))
+                : "--- °C";
+        String oilTxt  = hasOil
+                ? String.format(Locale.US, "%.0f °C", s.getValue(CanSensors.TYPE_ENGINE_OIL_TEMPERATURE, 0f))
+                : "--- °C";
 
         drawBottomMiniDial(canvas, 0f, mainH, dialSlotW, BOTTOM_BAR_H,
                 I18n.t("REFRIG.", "COOLANT"), "C", "H",

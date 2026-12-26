@@ -1,4 +1,4 @@
-# Dashboard R52 (`com.pathfinder.dashboardr52`, v2.2 — *Timeless Japanese Futurism*)
+# OpenIT5 Dash (`com.pathfinder.dashboardr52`, v2.2 — *Timeless Japanese Futurism*)
 
 Tablero automotriz nativo para **Nissan Pathfinder 2017 (R52, IT Gen 5 / DENSO_SD)**,
 rediseñado bajo la filosofía estética de los Nissan 2025 (Ariya / Pathfinder R53 / Murano:

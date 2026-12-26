@@ -314,19 +314,24 @@ public class AnalogClusterView extends LinearLayout {
         }
 
         boolean fuelLow = s.isFuelLow();
+        int normalDteColor = nightMode ? Color.rgb(240, 246, 252) : Color.rgb(20, 26, 36);
         if (s.hasValue(CanSensors.TYPE_DISTANCE_TO_EMPTY)) {
             float dte = s.getValue(CanSensors.TYPE_DISTANCE_TO_EMPTY, 0f);
-            if (dte >= 6553.0f || fuelLow) {
-                tvDte.setText(dte < 6553.0f && dte > 0f
+            if (fuelLow) {
+                tvDte.setText(dte > 0f && dte < 6553.0f
                         ? String.format(Locale.US, "%.0f km", dte)
                         : I18n.t("BAJO", "LOW"));
                 tvDte.setTextColor(Color.rgb(255, 84, 56));
+            } else if (dte >= 6553.0f) {
+                tvDte.setText("--- km");
+                tvDte.setTextColor(normalDteColor);
             } else {
                 tvDte.setText(String.format(Locale.US, "%.0f km", dte));
-                tvDte.setTextColor(nightMode ? Color.rgb(240, 246, 252) : Color.rgb(20, 26, 36));
+                tvDte.setTextColor(normalDteColor);
             }
         } else {
             tvDte.setText("--- km");
+            tvDte.setTextColor(normalDteColor);
         }
 
         if (s.hasValue(CanSensors.TYPE_ECO_MODE)) {
