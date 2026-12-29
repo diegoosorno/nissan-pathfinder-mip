@@ -14,9 +14,10 @@ No root, no extra hardware, and no USB drives required: install and update apps 
   - Head unit tunnel IP: `192.168.0.2`
   - **HAP ports `:8080` / `:8090`:** respond to `headUnitInformation` and `handsetProfile` requests to keep the OEM MIP/SLIP session alive.
   - **OpenIT5 Store API port `:8088`:**
-    - `GET /api/ping` — bridge health check
+    - `GET /api/ping` — bridge health check (`"weather":true`)
     - `GET /api/catalog` — combined catalog (GitHub Releases + local APKs)
     - `GET /api/download/<id>` — streams the `.apk` with `X-APK-SHA256` header
+    - `GET /api/weather?lat=..&lon=..&units=metric|imperial[&ahead_lat=..&ahead_lon=..]` — proxies Open-Meteo (no API key) with 10-minute in-memory cache and returns compact JSON for **OpenIT5 Weather**
 
 ---
 
@@ -54,6 +55,7 @@ When tapping **START BRIDGE**, the app requests required permissions automatical
 | `BLUETOOTH_SCAN` | Android 12+ (API 31+) | Bluetooth Classic discovery/state compatibility |
 | `POST_NOTIFICATIONS` | Android 13+ (API 33+) | Display the persistent `connectedDevice` foreground service notification |
 | `INTERNET` | All | Fetch `catalog.json` and download `.apk` assets from GitHub Releases |
+| `REQUEST_INSTALL_PACKAGES` | Android 8+ (API 26+) | Install self-updates of **OpenIT5 Companion** via Android `PackageInstaller` |
 
 > **Battery tip (Android 14+):** For uninterrupted background bridging on longer drives, set *Settings → Apps → OpenIT5 Companion → App battery usage → Unrestricted*.
 
@@ -70,6 +72,20 @@ When tapping **START BRIDGE**, the app requests required permissions automatical
    - Tap **START BRIDGE**. When the head unit connects, **RX FRAMES / TX FRAMES** and **PROTOCOL LOG** show HAP (`:8080`) and **OpenIT5 Store** (`:8088`) traffic.
 4. **Install from the vehicle screen:**
    - Open **OpenIT5 Store**, select an app, and tap **INSTALL**. The store downloads over `http://192.168.0.3:8088/api/download/<id>`, verifies `SHA-256`, and launches the silent OEM installer.
+
+---
+
+## In-App Updates (`UPDATE`)
+
+Starting with **v1.1**, **OpenIT5 Companion** can update itself from GitHub Releases without ADB or manual file downloads:
+
+1. Tap **`UPDATE`** while online.
+2. Companion checks the latest release of `diegoosorno/nissan-pathfinder-mip` for `openit5_companion*.apk` and `SHA256SUMS.txt`.
+3. It downloads the APK to app cache, verifies **SHA-256** (when `SHA256SUMS.txt` is present), and checks `packageName` and `versionCode` (higher than installed).
+4. On first use, Android may prompt you to allow *"Install unknown apps"* for **OpenIT5 Companion**; enable it and tap **`UPDATE`** again.
+5. Android's system `PackageInstaller` dialog asks you to confirm the upgrade.
+
+> **Requirement:** Published releases must be signed with the same `openit5_companion/keystore.ks` so Android accepts the in-place upgrade.
 
 ---
 

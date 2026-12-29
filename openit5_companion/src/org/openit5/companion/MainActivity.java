@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -16,6 +17,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -64,6 +66,7 @@ public final class MainActivity extends Activity {
     private final ExecutorService ioPool = Executors.newSingleThreadExecutor();
     private final Set<String> downloadingIds = new HashSet<String>();
     private boolean syncing = false;
+    private boolean checkingUpdate = false;
     private boolean pendingStartBridge = false;
 
     // Vistas dinámicas
@@ -75,6 +78,7 @@ public final class MainActivity extends Activity {
     private TextView tvTxCount;
     private Button btnToggleBridge;
     private Button btnSync;
+    private Button btnUpdate;
     private TextView tvCatalogHeader;
     private LinearLayout catalogContainer;
     private TextView tvLogs;
@@ -274,6 +278,18 @@ public final class MainActivity extends Activity {
             }
         });
         actionBar.addView(btnUrl, new LinearLayout.LayoutParams(0, dp(42), 1f));
+
+        View sp3 = new View(this);
+        actionBar.addView(sp3, new LinearLayout.LayoutParams(dp(8), dp(1)));
+
+        btnUpdate = makeOutlineButton("UPDATE", COL_JADE);
+        btnUpdate.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                onUpdateCompanionClicked();
+            }
+        });
+        actionBar.addView(btnUpdate, new LinearLayout.LayoutParams(0, dp(42), 1f));
 
         page.addView(actionBar, abLp);
 
@@ -667,6 +683,122 @@ public final class MainActivity extends Activity {
                 }
             }
         });
+    }
+
+    private void onUpdateCompanionClicked() {
+        if (checkingUpdate) return;
+        checkingUpdate = true;
+        btnUpdate.setText("CHECKING...");
+        btnUpdate.setEnabled(false);
+
+        ioPool.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    final SelfUpdater.UpdateInfo info = SelfUpdater.fetchLatest();
+                    if (info == null) {
+                        MipBridgeService.appendLog(MainActivity.this, "Sin APK de Companion en el último release");
+                        return;
+                    }
+                    final java.io.File apk = SelfUpdater.download(MainActivity.this, info, new CatalogManager.LogCallback() {
+                        @Override
+                        public void onLog(String message) {
+                            MipBridgeService.appendLog(MainActivity.this, message);
+                        }
+                    });
+                    final String valErr = SelfUpdater.validate(MainActivity.this, apk);
+                    if (SelfUpdater.UP_TO_DATE.equals(valErr)) {
+                        final String msg = "Companion ya está actualizado (v" + CatalogManager.COMPANION_VERSION + ")";
+                        MipBridgeService.appendLog(MainActivity.this, msg);
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                        return;
+                    }
+                    if (valErr != null) {
+                        MipBridgeService.appendLog(MainActivity.this, "Update rechazado: " + valErr);
+                        return;
+                    }
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                                Toast.makeText(MainActivity.this,
+                                        "Permite 'Instalar apps desconocidas' y vuelve a pulsar UPDATE",
+                                        Toast.LENGTH_LONG).show();
+                                try {
+                                    Intent perm = new Intent(
+                                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                            Uri.parse("package:" + getPackageName()));
+                                    startActivity(perm);
+                                } catch (Exception e) {
+                                    MipBridgeService.appendLog(MainActivity.this, "Error abriendo ajustes: " + e.getMessage());
+                                }
+                                return;
+                            }
+                            ioPool.execute(new Runnable() {
+                                @Override
+                                public void run() {
+                                    try {
+                                        SelfUpdater.install(MainActivity.this, apk);
+                                        MipBridgeService.appendLog(MainActivity.this, "Instalador lanzado (" + info.tag + ")");
+                                    } catch (Exception e) {
+                                        MipBridgeService.appendLog(MainActivity.this, "Error lanzando instalador: " + e.getMessage());
+                                    }
+                                }
+                            });
+                        }
+                    });
+                } catch (Exception e) {
+                    MipBridgeService.appendLog(MainActivity.this, "Error UPDATE: " + e.getMessage());
+                } finally {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            checkingUpdate = false;
+                            btnUpdate.setText("UPDATE");
+                            btnUpdate.setEnabled(true);
+                            refreshLiveState();
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && SelfUpdater.ACTION_INSTALL_STATUS.equals(intent.getAction())) {
+            int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999);
+            if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                Intent confirm;
+                if (Build.VERSION.SDK_INT >= 33) {
+                    confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
+                } else {
+                    confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                }
+                if (confirm != null) {
+                    confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try {
+                        startActivity(confirm);
+                    } catch (Exception e) {
+                        MipBridgeService.appendLog(this, "Error confirmando instalación: " + e.getMessage());
+                    }
+                }
+            } else if (status == PackageInstaller.STATUS_SUCCESS) {
+                MipBridgeService.appendLog(this, "Companion actualizado correctamente");
+            } else {
+                String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+                MipBridgeService.appendLog(this, "Instalación fallida: " + (msg != null ? msg : ("status " + status)));
+            }
+            refreshLiveState();
+        }
     }
 
     private void onCacheApkClicked(final CatalogManager.AppEntry app) {

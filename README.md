@@ -19,7 +19,7 @@ Every app is **100% reversible** at the Android application layer—OEM camera 3
    ┌──────────────────────────────────────────┐
    │  OpenIT5 Companion (Android 8–16)        │  No root, no extra hardware
    │  Pure-Java SLIP/IPv4/ICMP/TCP/HTTP stack │  RFCOMM "MIP" (UUID 3d92d640-...)
-   │  HAP :8080/:8090 · Store API :8088       │  Tunnel IP: 192.168.0.3
+   │  HAP :8080/:8090 · Store/Weather :8088    │  Tunnel IP: 192.168.0.3
    └──────────────────┬───────────────────────┘
                       │ Bluetooth Classic (RFCOMM "MIP" + RFC 1055 SLIP)
                       ▼
@@ -36,7 +36,9 @@ Every app is **100% reversible** at the Android application layer—OEM camera 3
 | Module | Package / Target | Description |
 |---|---|---|
 | [`openit5_store/`](openit5_store/) | `org.openit5.store` v1.0 (API 10, `.epk`/`.apk`) | **Community app store on the head unit** (*Timeless Japanese Futurism* UI, auto ES/EN). Install once via FAT32 USB (`.epk`), then browse, download, verify SHA-256, and silently install/update apps over Bluetooth from `192.168.0.3:8088`. |
-| [`openit5_companion/`](openit5_companion/) | `org.openit5.companion` v1.0 (API 26–34, `.apk`) | **Modern Android companion bridge.** Pure-Java userspace **RFC 1055 SLIP + IPv4 + ICMP + TCP/HTTP** stack (`SlipTcpStack.java`) over Bluetooth Classic RFCOMM `"MIP"`, handling HAP (`:8080`/`:8090`), syncing GitHub Releases (`catalog.json`), caching APKs offline, and sideloading `+ LOCAL APK` files on `:8088`. |
+| [`openit5_companion/`](openit5_companion/) | `org.openit5.companion` v1.1 (API 26–34, `.apk`) | **Modern Android companion bridge.** Pure-Java userspace **RFC 1055 SLIP + IPv4 + ICMP + TCP/HTTP** stack (`SlipTcpStack.java`) over Bluetooth Classic RFCOMM `"MIP"`, handling HAP (`:8080`/`:8090`), syncing GitHub Releases (`catalog.json`), caching APKs offline, proxying `/api/weather` (Open-Meteo), self-updating in-app (`UPDATE`), and sideloading `+ LOCAL APK` files on `:8088`. |
+| [`openit5_maps/`](openit5_maps/) | `org.openit5.maps` v1.0 (API 10, `.epk`/`.apk`) | **OpenIT5 Maps** offline moving-map navigator: reads `.mbtiles`, offline POIs, and `.gpx` directly from FAT32 USB (zero `/data` map usage) with native `"ivi"` GPS, CAN HUD, favorites, GPX recorder/viewer, and PC packager tool. |
+| [`openit5_weather/`](openit5_weather/) | `org.openit5.weather` v1.0 (API 10, `.epk`/`.apk`) | **OpenIT5 Weather** offline-first automotive weather via OpenIT5 Companion (`/api/weather` Open-Meteo proxy): native `"ivi"` GPS, 45 km ahead-on-route forecast, CAN night dimming, driving advisories, and ES/EN UI. |
 | [`dashboard_r52/`](dashboard_r52/) | `com.pathfinder.dashboardr52` v2.3 (API 10, `.epk`/`.apk`) | **OpenIT5 Dash** multi-skin cluster: 5 selectable skins (`CLASSIC`, `ENHANCED`, `PF 2026`, `NISMO GT`, `80s VFD`) with persistent skin picker, bird's-eye **`TPMS`** with live steering wheels, **`RAW DATA`** (42 CAN signals), `FACTORY SPECS`, `ABOUT` (native `"ivi"` GPS), and automatic ES/EN localization. |
 | [`pathfinder_inspector/`](pathfinder_inspector/) | `com.pathfinder.inspector` v1.2 (API 10, `.epk`/`.apk`) | **OpenIT5 Inspector**: head unit diagnostics for CPU/OS, network interfaces & ports, USB mounts, all exposed `SensorManager` CAN signals, installed apps/binaries, and optional MIP TCP host report/shell (`192.168.0.3:9009`). |
 | [`catalog.json`](catalog.json) | Schema v1 | Community app catalog consumed by **OpenIT5 Companion** and **OpenIT5 Store**. |
@@ -72,6 +74,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build_release.ps1
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\openit5_store\build.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\openit5_companion\build.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\openit5_maps\build.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\openit5_weather\build.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\dashboard_r52\build.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\pathfinder_inspector\build.ps1
 ```
@@ -86,6 +90,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\pathfinder_inspector\build
 |---|---|
 | `openit5_store/` | OpenIT5 Store head unit app (API 10, pure Java) |
 | `openit5_companion/` | OpenIT5 Companion Android bridge & release cache (API 26–34, pure Java) |
+| `openit5_maps/` | OpenIT5 Maps v1.0 offline MBTiles/GPX/POI navigator & PC packager (API 10, pure Java) |
+| `openit5_weather/` | OpenIT5 Weather v1.0 automotive weather app via Companion `/api/weather` (API 10, pure Java) |
 | `dashboard_r52/` | OpenIT5 Dash v2.3 multi-skin cluster & TPMS app (API 10, pure Java) |
 | `pathfinder_inspector/` | OpenIT5 Inspector v1.2 system/network/CAN diagnostic app (API 10, pure Java) |
 | `docs/IT5_PLATFORM_API.md` | Developer reference for IT Gen 5 CAN sensors, permissions, metadata, and OEM APIs |

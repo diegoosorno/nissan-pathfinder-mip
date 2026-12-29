@@ -40,8 +40,10 @@ import java.util.regex.Pattern;
 public final class CatalogManager {
 
     public static final String COMPANION_NAME = "OpenIT5 Companion";
-    public static final String COMPANION_VERSION = "1.0";
-    public static final String USER_AGENT = "OpenIT5-Companion/1.0";
+    public static final String COMPANION_VERSION = "1.1";
+    public static final String USER_AGENT = "OpenIT5-Companion/1.1";
+    public static final String COMPANION_REPO = "diegoosorno/nissan-pathfinder-mip";
+    public static final String COMPANION_ASSET_PATTERN = "openit5_companion*.apk";
     public static final String DEFAULT_CATALOG_URL =
             "https://raw.githubusercontent.com/diegoosorno/nissan-pathfinder-mip/main/catalog.json";
 
@@ -784,7 +786,7 @@ public final class CatalogManager {
         return out;
     }
 
-    private static String httpGetString(String urlStr) throws IOException {
+    static String httpGetString(String urlStr) throws IOException {
         HttpURLConnection conn = openConnectionFollowingRedirects(urlStr);
         try {
             int code = conn.getResponseCode();
@@ -805,7 +807,7 @@ public final class CatalogManager {
         }
     }
 
-    private static HttpURLConnection openConnectionFollowingRedirects(String urlStr) throws IOException {
+    static HttpURLConnection openConnectionFollowingRedirects(String urlStr) throws IOException {
         String current = urlStr;
         for (int redirects = 0; redirects < 5; redirects++) {
             URL url = new URL(current);
