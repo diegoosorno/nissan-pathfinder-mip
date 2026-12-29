@@ -56,6 +56,24 @@ $projects = @(
         )
     },
     @{
+        Name      = "openit5_maps"
+        Dir       = "openit5_maps"
+        Required  = $true
+        Artifacts = @(
+            @{ Src = "build\openit5_maps.epk"; Dst = "openit5_maps.epk" },
+            @{ Src = "build\openit5_maps.apk"; Dst = "openit5_maps.apk" }
+        )
+    },
+    @{
+        Name      = "openit5_weather"
+        Dir       = "openit5_weather"
+        Required  = $true
+        Artifacts = @(
+            @{ Src = "build\openit5_weather.epk"; Dst = "openit5_weather.epk" },
+            @{ Src = "build\openit5_weather.apk"; Dst = "openit5_weather.apk" }
+        )
+    },
+    @{
         Name      = "openit5_companion"
         Dir       = "openit5_companion"
         Required  = $false

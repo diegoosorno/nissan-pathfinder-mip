@@ -353,8 +353,12 @@ public final class MipBridgeService extends Service {
             return SlipTcpStack.HttpResponse.notFound("Puerto no soportado: " + dstPort);
         }
         String path = rawPath != null ? rawPath : "/";
+        String query = "";
         int q = path.indexOf('?');
-        if (q >= 0) path = path.substring(0, q);
+        if (q >= 0) {
+            query = path.substring(q + 1);
+            path = path.substring(0, q);
+        }
 
         appendLog(this, "API :8088 " + method + " " + path);
         CatalogManager cm = CatalogManager.getInstance(this);
@@ -362,8 +366,25 @@ public final class MipBridgeService extends Service {
         if ("/api/ping".equals(path)) {
             String json = "{\"status\":\"ok\",\"companion\":\"" + CatalogManager.COMPANION_NAME
                     + "\",\"version\":\"" + CatalogManager.COMPANION_VERSION
-                    + "\",\"apps\":" + cm.getAppCount() + "}";
+                    + "\",\"apps\":" + cm.getAppCount()
+                    + ",\"weather\":true}";
             return SlipTcpStack.HttpResponse.json(200, json);
+        }
+
+        if ("/api/weather".equals(path)) {
+            java.util.Map<String, String> params = parseQueryParams(query);
+            Double lat = parseDoubleParam(params.get("lat"));
+            Double lon = parseDoubleParam(params.get("lon"));
+            if (lat == null || lon == null || Math.abs(lat) > 90.0 || Math.abs(lon) > 180.0) {
+                return SlipTcpStack.HttpResponse.json(400, "{\"ok\":false,\"error\":\"lat/lon required\"}");
+            }
+            String units = params.get("units");
+            if (units == null || units.isEmpty()) units = "metric";
+            Double aheadLat = parseDoubleParam(params.get("ahead_lat"));
+            Double aheadLon = parseDoubleParam(params.get("ahead_lon"));
+            appendLog(this, String.format(Locale.US, "Clima %.4f,%.4f (%s)", lat, lon, units));
+            String weatherJson = WeatherProxy.getWeatherJson(lat, lon, units, aheadLat, aheadLon);
+            return SlipTcpStack.HttpResponse.json(200, weatherJson);
         }
 
         if ("/api/catalog".equals(path)) {
@@ -393,6 +414,37 @@ public final class MipBridgeService extends Service {
         }
 
         return SlipTcpStack.HttpResponse.notFound("Endpoint desconocido: " + path);
+    }
+
+    private static java.util.Map<String, String> parseQueryParams(String query) {
+        java.util.Map<String, String> map = new java.util.HashMap<String, String>();
+        if (query == null || query.isEmpty()) return map;
+        String[] pairs = query.split("&");
+        for (String pair : pairs) {
+            if (pair == null || pair.isEmpty()) continue;
+            int eq = pair.indexOf('=');
+            try {
+                if (eq >= 0) {
+                    String k = URLDecoder.decode(pair.substring(0, eq), "UTF-8");
+                    String v = URLDecoder.decode(pair.substring(eq + 1), "UTF-8");
+                    map.put(k, v);
+                } else {
+                    map.put(URLDecoder.decode(pair, "UTF-8"), "");
+                }
+            } catch (Exception ignored) {}
+        }
+        return map;
+    }
+
+    private static Double parseDoubleParam(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        try {
+            double v = Double.parseDouble(raw.trim());
+            if (Double.isNaN(v) || Double.isInfinite(v)) return null;
+            return v;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     @SuppressWarnings("deprecation")

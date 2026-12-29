@@ -22,7 +22,7 @@ import java.util.Map;
  *
  * Handled ports:
  *  - 8080 / 8090 : HAP (Handset Access Protocol) to keep the MIP link active.
- *  - 8088        : OpenIT5 Store HTTP API (/api/ping, /api/catalog, /api/download/<id>).
+ *  - 8088        : OpenIT5 Store & Weather HTTP API (/api/ping, /api/catalog, /api/download/<id>, /api/weather).
  */
 public final class SlipTcpStack {
 

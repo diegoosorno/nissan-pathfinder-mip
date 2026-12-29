@@ -1,8 +1,34 @@
 {
   "schemaVersion": 1,
   "catalogName": "OpenIT5 Community Catalog",
-  "updatedAt": "2026-12-26",
+  "updatedAt": "2026-12-29",
   "apps": [
+    {
+      "id": "openit5-weather",
+      "name": "OpenIT5 Weather",
+      "packageName": "org.openit5.weather",
+      "author": "diegoosorno",
+      "category": "weather",
+      "githubRepo": "diegoosorno/nissan-pathfinder-mip",
+      "assetPattern": "openit5_weather*.apk",
+      "minSdk": 10,
+      "supportedVehicles": ["ALL"],
+      "summaryEs": "Clima automotriz offline-first vía OpenIT5 Companion (Open-Meteo sin API key), GPS 'ivi', pronóstico a 45 km en ruta, atenuación nocturna CAN y alertas de manejo.",
+      "summaryEn": "Offline-first automotive weather via OpenIT5 Companion (keyless Open-Meteo), 'ivi' GPS, 45 km ahead-on-route forecast, CAN night dimming, and driving advisories."
+    },
+    {
+      "id": "openit5-maps",
+      "name": "OpenIT5 Maps",
+      "packageName": "org.openit5.maps",
+      "author": "diegoosorno",
+      "category": "navigation",
+      "githubRepo": "diegoosorno/nissan-pathfinder-mip",
+      "assetPattern": "openit5_maps*.apk",
+      "minSdk": 10,
+      "supportedVehicles": ["ALL"],
+      "summaryEs": "Navegador de mapas offline MBTiles directo desde USB FAT32 con GPS 'ivi', HUD CAN, búsqueda offline de POIs/ciudades, favoritos y grabador/visor GPX.",
+      "summaryEn": "Offline MBTiles moving-map navigator straight from FAT32 USB with 'ivi' GPS, CAN HUD, offline POI/city search, favorites, and GPX viewer/recorder."
+    },
     {
       "id": "openit5-dash",
       "name": "OpenIT5 Dash",

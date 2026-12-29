@@ -9,11 +9,17 @@ openit5_store/build/
 openit5_store/keystore.ks
 openit5_companion/build/
 openit5_companion/keystore.ks
+openit5_maps/build/
+openit5_maps/keystore.ks
+openit5_weather/build/
+openit5_weather/keystore.ks
 dashboard_r52/build/
 dashboard_r52/keystore.ks
 pathfinder_inspector/build/
 pathfinder_inspector/keystore.ks
 release_dist/
+maps_dist/
+*.mbtiles
 build/
 
 # Locally generated diagnostic reports
