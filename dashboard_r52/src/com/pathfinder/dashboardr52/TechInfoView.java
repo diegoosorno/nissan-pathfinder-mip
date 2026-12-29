@@ -310,7 +310,11 @@ public class TechInfoView extends LinearLayout {
         if (s.hasGps) {
             sb.append(String.format(Locale.US, I18n.t("Latitud / Longitud      : %.6f, %.6f\n", "Latitude / Longitude    : %.6f, %.6f\n"), s.gpsLat, s.gpsLon));
             sb.append(String.format(Locale.US, I18n.t("Rumbo (bearing)         : %.1f°\n", "Bearing                 : %.1f°\n"), s.gpsBearing));
-            sb.append(String.format(Locale.US, I18n.t("Velocidad GPS           : %.1f km/h\n", "GPS Speed               : %.1f km/h\n"), s.gpsSpeedKmh));
+            String spdSrc = s.gpsSpeedDerived ? "ΔGPS" : I18n.t("nativo", "native");
+            sb.append(String.format(Locale.US,
+                    I18n.t("Velocidad GPS           : %.1f km/h (%s, fixes=%d)\n",
+                           "GPS Speed               : %.1f km/h (%s, fixes=%d)\n"),
+                    s.gpsSpeedKmh, spdSrc, s.gpsFixCount));
         } else {
             sb.append(I18n.t("Estado GPS              : Esperando posición del proveedor 'ivi'...\n",
                              "GPS Status              : Waiting for fix from 'ivi' provider...\n"));

@@ -148,6 +148,8 @@ public final class CanSensors {
     public volatile double gpsLon = 0.0;
     public volatile float  gpsBearing = 0f;
     public volatile float  gpsSpeedKmh = 0f;
+    public volatile boolean gpsSpeedDerived = false;
+    public volatile int     gpsFixCount = 0;
     public volatile String gpsProviderUsed = "ninguno";
     public volatile String gpsAllProviders = "";
 

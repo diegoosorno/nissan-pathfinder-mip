@@ -19,6 +19,7 @@ import android.location.LocationListener;
 import android.location.LocationManager;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
@@ -69,6 +70,14 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
     private Method getRestrictionMethod;
     private boolean restrictionReceiverRegistered = false;
     private int rpmResubscribeAttempts = 0;
+
+    // Estado para derivar velocidad GPS (IVILocationProvider no reporta speed)
+    private final float[] gpsDistBuf = new float[1];
+    private boolean gpsHasPrevFix = false;
+    private double gpsPrevLat = 0.0;
+    private double gpsPrevLon = 0.0;
+    private long gpsPrevFixMs = 0L;
+    private long gpsLastMoveMs = 0L;
 
     private final BroadcastReceiver restrictionReceiver = new BroadcastReceiver() {
         @Override
@@ -139,6 +148,14 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
             }
 
             if (frameCounter % 10 == 0) {
+                if (canSensors.hasGps
+                        && canSensors.gpsSpeedDerived
+                        && canSensors.gpsSpeedKmh > 0f
+                        && gpsLastMoveMs > 0L
+                        && (SystemClock.elapsedRealtime() - gpsLastMoveMs) > 4000L) {
+                    canSensors.gpsSpeedKmh = 0f;
+                    gpsHasPrevFix = false;
+                }
                 pollVehicleRestrictionState();
                 updateTopStatus();
             }
@@ -627,6 +644,9 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
 
     private void registerIviLocation() {
         if (locationManager == null) return;
+        gpsHasPrevFix = false;
+        gpsPrevFixMs = 0L;
+        gpsLastMoveMs = 0L;
         try {
             List<String> providers = locationManager.getAllProviders();
             canSensors.gpsAllProviders = (providers != null) ? providers.toString() : "[]";
@@ -639,10 +659,10 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
             }
             if (chosen != null) {
                 canSensors.gpsProviderUsed = chosen;
-                locationManager.requestLocationUpdates(chosen, 1000L, 0f, this);
+                locationManager.requestLocationUpdates(chosen, 500L, 0f, this);
                 Location last = locationManager.getLastKnownLocation(chosen);
                 if (last != null) {
-                    onLocationChanged(last);
+                    applyLocation(last, true);
                 }
             } else {
                 canSensors.gpsProviderUsed = "no disponible";
@@ -665,12 +685,69 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
 
     @Override
     public void onLocationChanged(Location loc) {
+        applyLocation(loc, false);
+    }
+
+    private void applyLocation(Location loc, boolean isLastKnown) {
         if (loc == null) return;
+        double lat = loc.getLatitude();
+        double lon = loc.getLongitude();
+        boolean validCoords = Math.abs(lat) > 0.0001 || Math.abs(lon) > 0.0001;
+
         canSensors.hasGps = true;
-        canSensors.gpsLat = loc.getLatitude();
-        canSensors.gpsLon = loc.getLongitude();
+        canSensors.gpsLat = lat;
+        canSensors.gpsLon = lon;
         canSensors.gpsBearing = loc.getBearing();
-        canSensors.gpsSpeedKmh = loc.hasSpeed() ? (loc.getSpeed() * 3.6f) : 0f;
+        if (!isLastKnown) {
+            canSensors.gpsFixCount++;
+        }
+
+        long nowMs = SystemClock.elapsedRealtime();
+        if (loc.hasSpeed() && loc.getSpeed() >= 0f) {
+            canSensors.gpsSpeedKmh = loc.getSpeed() * 3.6f;
+            canSensors.gpsSpeedDerived = false;
+            gpsLastMoveMs = nowMs;
+        } else if (!isLastKnown && validCoords) {
+            canSensors.gpsSpeedDerived = true;
+            if (!gpsHasPrevFix) {
+                gpsPrevLat = lat;
+                gpsPrevLon = lon;
+                gpsPrevFixMs = nowMs;
+                gpsLastMoveMs = nowMs;
+                gpsHasPrevFix = true;
+            } else {
+                Location.distanceBetween(gpsPrevLat, gpsPrevLon, lat, lon, gpsDistBuf);
+                float distM = gpsDistBuf[0];
+                long dtMs = nowMs - gpsPrevFixMs;
+                if (distM < 0.4f) {
+                    if ((nowMs - gpsLastMoveMs) >= 2500L) {
+                        canSensors.gpsSpeedKmh = 0f;
+                        gpsPrevLat = lat;
+                        gpsPrevLon = lon;
+                        gpsPrevFixMs = nowMs;
+                    }
+                    // Si aún no pasan 2.5s, conservamos gpsPrevFixMs para evitar que polls
+                    // duplicados de navi_ps (1 Hz) dividan dtMs a la mitad y dupliquen la velocidad.
+                } else {
+                    if (dtMs >= 300L && dtMs <= 5000L) {
+                        float rawKmh = (distM / (dtMs / 1000.0f)) * 3.6f;
+                        if (rawKmh <= 280.0f) {
+                            if (rawKmh < 1.5f) {
+                                canSensors.gpsSpeedKmh = 0f;
+                            } else if (canSensors.gpsSpeedKmh < 1.0f) {
+                                canSensors.gpsSpeedKmh = rawKmh;
+                            } else {
+                                canSensors.gpsSpeedKmh = canSensors.gpsSpeedKmh * 0.45f + rawKmh * 0.55f;
+                            }
+                        }
+                    }
+                    gpsPrevLat = lat;
+                    gpsPrevLon = lon;
+                    gpsPrevFixMs = nowMs;
+                    gpsLastMoveMs = nowMs;
+                }
+            }
+        }
     }
 
     @Override public void onStatusChanged(String provider, int status, Bundle extras) {}
