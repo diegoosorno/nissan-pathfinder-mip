@@ -358,11 +358,11 @@ public class NismoClusterView extends View implements ClusterSkin {
         textBold.setTextAlign(Paint.Align.LEFT);
         textBold.setTextSize(10f);
         textBold.setColor(mutedTxt);
-        canvas.drawText(I18n.t("ACELERADOR / FRENO", "THROTTLE / BRAKE"), x + 12f, y3 + 20f, textBold);
+        canvas.drawText(I18n.t("ACELERADOR / FRENO", "THROTTLE / BRAKE"), x + 12f, y3 + 16f, textBold);
 
-        drawSlimBar(canvas, x + 12f, y3 + 34f, w - 24f, 10f, "THR",
+        drawSlimBar(canvas, x + 12f, y3 + 42f, w - 24f, 10f, "THR",
                 String.format(Locale.US, "%.0f%%", thr), thr / 100f, thr > 75f ? amber : green, mainTxt, mutedTxt);
-        drawSlimBar(canvas, x + 12f, y3 + 66f, w - 24f, 10f, "BRK",
+        drawSlimBar(canvas, x + 12f, y3 + 74f, w - 24f, 10f, "BRK",
                 String.format(Locale.US, "%.0f%%", brkPct), brkPct / 100f, nismoRed, mainTxt, mutedTxt);
     }
 

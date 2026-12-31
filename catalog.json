@@ -39,8 +39,8 @@
       "assetPattern": "dashboard_r52*.apk",
       "minSdk": 10,
       "supportedVehicles": ["Nissan Pathfinder R52", "Nissan/Infiniti IT Gen 5"],
-      "summaryEs": "Tablero multi-skin v2.3 (Clásica, Enhanced, Pathfinder 2026, NISMO GT y 80s VFD), selector persistente, relojes de temperatura, TPMS, 42 señales CAN y Factory Specs.",
-      "summaryEn": "Multi-skin cluster v2.3 (Classic, Enhanced, Pathfinder 2026, NISMO GT, and 80s VFD), persistent skin picker, temp gauges, TPMS, 42 CAN signals, and Factory Specs."
+      "summaryEs": "Tablero multi-skin v2.4 (Clásica, Enhanced, Pathfinder 2026, NISMO GT y 80s VFD), estimador RPM continuo, freno de mano, faros automáticos, TPMS y 42 señales CAN.",
+      "summaryEn": "Multi-skin cluster v2.4 (Classic, Enhanced, Pathfinder 2026, NISMO GT, and 80s VFD), continuous RPM estimator, parking brake, auto headlights, TPMS, and 42 CAN signals."
     },
     {
       "id": "openit5-store",

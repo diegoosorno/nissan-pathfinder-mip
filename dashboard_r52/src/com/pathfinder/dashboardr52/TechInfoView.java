@@ -277,7 +277,7 @@ public class TechInfoView extends LinearLayout {
         StringBuilder sb = new StringBuilder(1280);
         sb.append(I18n.t("=== ACERCA DE OPENIT5 DASH ===\n", "=== ABOUT OPENIT5 DASH ===\n"));
         sb.append(I18n.t("Aplicación / Versión    : ", "Application / Version   : "))
-                .append("OpenIT5 Dash v2.3 (Multi-Skin Cluster)\n");
+                .append("OpenIT5 Dash v2.4 (Multi-Skin Cluster)\n");
         sb.append(I18n.t("Paquete                 : ", "Package                 : "))
                 .append("com.pathfinder.dashboardr52\n");
         sb.append(I18n.t("Idioma vehículo (Locale): ", "Vehicle Language        : "))
@@ -290,19 +290,24 @@ public class TechInfoView extends LinearLayout {
                        "Tachometer RPM          : %.0f rpm (evts13=%d, src=%s)\n"),
                 s.getEffectiveRpm(),
                 s.getEventCount(CanSensors.TYPE_ENGINE_RPM),
-                s.isRpmDerived() ? "POWER/TORQUE" : "RPM(13)"));
+                s.getRpmSourceLabel()));
         sb.append(String.format(Locale.US,
-                I18n.t("Faros / Iluminación     : %s (fuente=%s, uiMode=%d)\n",
-                       "Headlights / Illum.     : %s (src=%s, uiMode=%d)\n"),
+                I18n.t("Faros / Iluminación     : %s (src=%s, dispMode=%d/%d, lst=%s, ui=%d)\n",
+                       "Headlights / Illum.     : %s (src=%s, dispMode=%d/%d, lst=%s, ui=%d)\n"),
                 s.isHeadlightsOn() ? "ON" : "OFF",
                 s.getHeadlightsSource(),
+                s.iviDisplayMode,
+                s.iviDisplayModeEvents,
+                s.displayListenerActive ? "OK" : "NO",
                 s.uiNightMode));
         sb.append(String.format(Locale.US,
-                I18n.t("Freno de mano / PKB     : %s (evts45=%d, restrST=%s)\n",
-                       "Parking Brake / PKB     : %s (evts45=%d, restrST=%s)\n"),
+                I18n.t("Freno de mano / PKB     : %s (src=%s, evts45=%d, restr=%d/%d)\n",
+                       "Parking Brake / PKB     : %s (src=%s, evts45=%d, restr=%d/%d)\n"),
                 s.hasHandBrakeSignal() ? (s.isHandBrakeOn() ? "ON" : "OFF") : I18n.t("N/D", "N/A"),
+                s.getHandBrakeSource(),
                 s.getEventCount(CanSensors.TYPE_HAND_BRAKE),
-                s.vehicleRestrictionState >= 0 ? String.valueOf(s.vehicleRestrictionState) : I18n.t("N/D", "N/A")));
+                s.vehicleRestrictionState,
+                s.restrictionEvents));
 
         sb.append(I18n.t("\n=== GPS NATIVO CLARION (LocationManager) ===\n", "\n=== CLARION NATIVE GPS (LocationManager) ===\n"));
         sb.append(I18n.t("Proveedores disponibles : ", "Available providers     : ")).append(s.gpsAllProviders).append('\n');

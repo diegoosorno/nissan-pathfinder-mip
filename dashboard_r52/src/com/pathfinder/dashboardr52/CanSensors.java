@@ -155,9 +155,21 @@ public final class CanSensors {
 
     // Estado de restricción / PKB nativo Clarion (ActivityManager.getVehicleRunningRestrictionState)
     public volatile int vehicleRestrictionState = -1;
+    public volatile int restrictionEvents = 0;
+
+    // Estado día/noche nativo Clarion (VirtualDisplayListener.onIndicateDisplayMode: 1=DAY, 2=NIGHT)
+    public volatile int iviDisplayMode = 0;
+    public volatile int iviDisplayModeEvents = 0;
+    public volatile boolean displayListenerActive = false;
 
     // Modo noche reportado por Android Configuration.uiMode (0 = desconocido, 1 = día, 2 = noche)
     public volatile int uiNightMode = 0;
+
+    // Estimador continuo de RPM (evita caída a 0 al soltar acelerador cuando RPM(13) no emite)
+    private float estimatedRpm = 0f;
+    private float learnedRpmPerKmh = 34.0f; // Aproximación VQ35 + CVT Pathfinder R52
+    private long lastPowerTorqueRpmMs = 0L;
+    private int rpmMode = 0; // 0=NONE, 1=RPM13, 2=PWR_TRQ, 3=COAST, 4=IDLE
 
     public CanSensors() {
         for (int i = 0; i < COUNT; i++) {
@@ -316,28 +328,123 @@ public final class CanSensors {
     }
 
     /**
-     * RPM efectivas: prioriza TYPE_ENGINE_RPM (13); si no reporta o queda en 0 mientras
-     * ENGINE_POWER (32) y EFFECTIVE_TORQUE (12) indican motor en marcha, calcula RPM ≈ POWER / TORQUE.
+     * Estimador continuo de RPM (llamado cada ~50 ms desde el loop UI):
+     *  1) Prioriza TYPE_ENGINE_RPM (13) cuando emite > 1 rpm.
+     *  2) Si falta o está en 0, usa ENGINE_POWER (32) / EFFECTIVE_TORQUE (12) y aprende rpm/kmh.
+     *  3) Al soltar el acelerador (desaceleración / coasting o ralentí), mantiene RPM realistas
+     *     suavizadas desde la velocidad + relación aprendida o ralentí (~720 rpm) en vez de caer a 0.
+     */
+    public synchronized void stepRpmEstimator(float dtSec) {
+        if (demoMode) {
+            estimatedRpm = demoVal[idx(TYPE_ENGINE_RPM)];
+            rpmMode = 1;
+            return;
+        }
+
+        int iRpm = idx(TYPE_ENGINE_RPM);
+        int iSpd = idx(TYPE_VEHICLE_SPEED);
+        int iOil = idx(TYPE_ENGINE_OIL_PRESSURE);
+        int iClt = idx(TYPE_ENGINE_COOLANT_TEMPERATURE);
+        int iGear = idx(TYPE_GEAR_POSITION);
+        float speedKmh = hasLive[iSpd] ? Math.max(0f, liveVal[iSpd]) : 0f;
+
+        // 1. Sensor RPM directo
+        if (hasLive[iRpm] && liveVal[iRpm] > 1f) {
+            float direct = liveVal[iRpm];
+            estimatedRpm = direct;
+            rpmMode = 1;
+            if (speedKmh >= 12f && direct >= 750f && direct <= 6800f) {
+                float obsRatio = clamp(direct / speedKmh, 16f, 95f);
+                learnedRpmPerKmh = learnedRpmPerKmh * 0.90f + obsRatio * 0.10f;
+            }
+            return;
+        }
+
+        // 2. Derivación directa desde POWER / TORQUE mientras hay carga de acelerador
+        if (canDeriveRpmFromPowerTorque()) {
+            float rawEst = Math.abs(liveVal[idx(TYPE_ENGINE_POWER)] / liveVal[idx(TYPE_EFFECTIVE_TORQUE)]);
+            rawEst = clamp(rawEst, 550f, 7000f);
+            if (speedKmh >= 12f && rawEst >= 750f && rawEst <= 6500f) {
+                float obsRatio = clamp(rawEst / speedKmh, 16f, 95f);
+                learnedRpmPerKmh = learnedRpmPerKmh * 0.88f + obsRatio * 0.12f;
+            }
+            if (estimatedRpm < 100f) {
+                estimatedRpm = rawEst;
+            } else {
+                estimatedRpm = estimatedRpm + (rawEst - estimatedRpm) * 0.55f;
+            }
+            lastPowerTorqueRpmMs = System.currentTimeMillis();
+            rpmMode = 2;
+            return;
+        }
+
+        // 3. Sin carga (desaceleración / coasting o ralentí)
+        boolean engineOff = hasLive[iOil] && liveVal[iOil] < 0.02f && speedKmh < 0.5f;
+        if (engineOff) {
+            estimatedRpm *= 0.72f;
+            if (estimatedRpm < 40f) estimatedRpm = 0f;
+            rpmMode = 0;
+            return;
+        }
+
+        boolean engineRunning = (speedKmh > 0.5f)
+                || (hasLive[iOil] && liveVal[iOil] >= 0.04f)
+                || (lastPowerTorqueRpmMs > 0L)
+                || (hasLive[iClt] && liveVal[iClt] >= 30f
+                        && (hasLive[idx(TYPE_EFFECTIVE_TORQUE)] || hasLive[idx(TYPE_ENGINE_POWER)]));
+
+        if (engineRunning) {
+            int gearRaw = hasLive[iGear] ? Math.round(liveVal[iGear]) : 0;
+            float target;
+            if (gearRaw == 1 || gearRaw == 3 || speedKmh < 2.5f) {
+                // P, N o vehículo detenido -> ralentí
+                target = 720f;
+                rpmMode = 4;
+            } else {
+                // En movimiento desacelerando (D / L / R) -> coasting por relación aprendida
+                float ratioFactor = (gearRaw == 6) ? 1.15f : 0.86f;
+                float coastTarget = clamp(speedKmh * learnedRpmPerKmh * ratioFactor, 820f, 4800f);
+                // Evita salto artificial hacia arriba al soltar el pedal
+                if (estimatedRpm > 850f && coastTarget > estimatedRpm) {
+                    coastTarget = estimatedRpm;
+                }
+                target = coastTarget;
+                rpmMode = 3;
+            }
+            estimatedRpm = estimatedRpm + (target - estimatedRpm) * 0.14f;
+        } else {
+            estimatedRpm = 0f;
+            rpmMode = 0;
+        }
+    }
+
+    private static float clamp(float v, float min, float max) {
+        if (v < min) return min;
+        if (v > max) return max;
+        return v;
+    }
+
+    /**
+     * RPM efectivas: prioriza TYPE_ENGINE_RPM (13); si no reporta o queda en 0 usa
+     * el estimador continuo (POWER/TORQUE + coasting/ralentí) para no caer a 0 al desacelerar.
      */
     public synchronized boolean hasEffectiveRpm() {
         if (demoMode) return true;
         int iRpm = idx(TYPE_ENGINE_RPM);
-        if (hasLive[iRpm]) return true;
-        return canDeriveRpmFromPowerTorque();
+        return hasLive[iRpm] || estimatedRpm > 1f || canDeriveRpmFromPowerTorque();
     }
 
     public synchronized float getEffectiveRpm() {
         if (demoMode) return demoVal[idx(TYPE_ENGINE_RPM)];
         int iRpm = idx(TYPE_ENGINE_RPM);
-        if (hasLive[iRpm]) {
-            float direct = liveVal[iRpm];
-            if (direct > 1f || !canDeriveRpmFromPowerTorque()) {
-                return direct;
-            }
+        if (hasLive[iRpm] && liveVal[iRpm] > 1f) {
+            return liveVal[iRpm];
+        }
+        if (estimatedRpm > 1f) {
+            return estimatedRpm;
         }
         if (canDeriveRpmFromPowerTorque()) {
-            float est = Math.abs(liveVal[idx(TYPE_ENGINE_POWER)] / liveVal[idx(TYPE_EFFECTIVE_TORQUE)]);
-            return est > 8000f ? 8000f : est;
+            return clamp(Math.abs(liveVal[idx(TYPE_ENGINE_POWER)] / liveVal[idx(TYPE_EFFECTIVE_TORQUE)]), 550f, 7000f);
         }
         return 0f;
     }
@@ -346,23 +453,38 @@ public final class CanSensors {
         if (demoMode) return false;
         int iRpm = idx(TYPE_ENGINE_RPM);
         if (hasLive[iRpm] && liveVal[iRpm] > 1f) return false;
-        return canDeriveRpmFromPowerTorque();
+        return rpmMode >= 2 || canDeriveRpmFromPowerTorque();
+    }
+
+    public synchronized String getRpmSourceLabel() {
+        if (demoMode) return "DEMO";
+        switch (rpmMode) {
+            case 1: return "RPM(13)";
+            case 2: return "PWR/TRQ";
+            case 3: return "COAST";
+            case 4: return "IDLE";
+            default: return canDeriveRpmFromPowerTorque() ? "PWR/TRQ" : "---";
+        }
     }
 
     private boolean canDeriveRpmFromPowerTorque() {
         int iPwr = idx(TYPE_ENGINE_POWER);
         int iTrq = idx(TYPE_EFFECTIVE_TORQUE);
         if (!hasLive[iPwr] || !hasLive[iTrq]) return false;
-        return liveVal[iPwr] > 100f && Math.abs(liveVal[iTrq]) >= 15f;
+        return liveVal[iPwr] > 100f && Math.abs(liveVal[iTrq]) >= 8f;
     }
 
     /**
-     * Estado de faros / iluminación: combina TYPE_ILLUMI (27), TYPE_IOP_ILL (53)
-     * y respaldo Android Configuration.uiMode (UI_MODE_NIGHT_YES) si CAN no reporta encendido.
+     * Estado de faros / iluminación: combina VirtualDisplayListener.onIndicateDisplayMode
+     * (1=DIA, 2=NOCHE), CAN TYPE_ILLUMI (27), TYPE_IOP_ILL (53) y respaldo Android uiMode.
      */
     public synchronized boolean hasHeadlightsSignal() {
         if (demoMode) return true;
-        return hasLive[idx(TYPE_ILLUMI)] || hasLive[idx(TYPE_IOP_ILL)] || uiNightMode != 0;
+        return hasLive[idx(TYPE_ILLUMI)]
+                || hasLive[idx(TYPE_IOP_ILL)]
+                || iviDisplayMode == 1
+                || iviDisplayMode == 2
+                || uiNightMode != 0;
     }
 
     public synchronized boolean isHeadlightsOn() {
@@ -371,6 +493,9 @@ public final class CanSensors {
         int iIop = idx(TYPE_IOP_ILL);
         boolean illOn = hasLive[iIll] && Math.abs(liveVal[iIll]) >= 0.5f;
         boolean iopOn = hasLive[iIop] && Math.abs(liveVal[iIop]) >= 0.5f;
+
+        if (iviDisplayMode == 2) return true;
+        if (iviDisplayMode == 1) return illOn || iopOn;
         if (illOn || iopOn) return true;
 
         boolean canEverSawIll = (hasLive[iIll] && maxObs[iIll] >= 0.5f)
@@ -385,8 +510,16 @@ public final class CanSensors {
         if (demoMode) return "DEMO";
         int iIll = idx(TYPE_ILLUMI);
         int iIop = idx(TYPE_IOP_ILL);
-        if (hasLive[iIll] && Math.abs(liveVal[iIll]) >= 0.5f) return "ILLUMI(27)";
-        if (hasLive[iIop] && Math.abs(liveVal[iIop]) >= 0.5f) return "IOP_ILL(53)";
+        boolean illOn = hasLive[iIll] && Math.abs(liveVal[iIll]) >= 0.5f;
+        boolean iopOn = hasLive[iIop] && Math.abs(liveVal[iIop]) >= 0.5f;
+        if (iviDisplayMode == 2) return "DISP_MODE(2)";
+        if (iviDisplayMode == 1) {
+            if (illOn) return "ILLUMI(27)";
+            if (iopOn) return "IOP_ILL(53)";
+            return "DISP_MODE(1)";
+        }
+        if (illOn) return "ILLUMI(27)";
+        if (iopOn) return "IOP_ILL(53)";
         boolean canEverSawIll = (hasLive[iIll] && maxObs[iIll] >= 0.5f)
                 || (hasLive[iIop] && maxObs[iIop] >= 0.5f);
         if (!canEverSawIll && uiNightMode == 2) return "uiMode";
@@ -396,16 +529,39 @@ public final class CanSensors {
         return I18n.t("sin señal", "no signal");
     }
 
-    /** Freno de estacionamiento vía TYPE_HAND_BRAKE (45). */
+    /**
+     * Freno de estacionamiento: prioriza CAN TYPE_HAND_BRAKE (45);
+     * si la R52 no emite 45, usa vehicleRestrictionState (0 = PKB puesto / detenido, 1..3 = sin PKB / en marcha).
+     */
     public synchronized boolean hasHandBrakeSignal() {
         if (demoMode) return true;
-        return hasLive[idx(TYPE_HAND_BRAKE)];
+        return hasLive[idx(TYPE_HAND_BRAKE)] || vehicleRestrictionState >= 0;
     }
 
     public synchronized boolean isHandBrakeOn() {
         if (demoMode) return demoVal[idx(TYPE_HAND_BRAKE)] >= 0.5f;
         int i = idx(TYPE_HAND_BRAKE);
-        return hasLive[i] && Math.abs(liveVal[i]) >= 0.5f;
+        if (hasLive[i] && Math.abs(liveVal[i]) >= 0.5f) {
+            return true;
+        }
+        boolean canEverSawHbOn = hasLive[i] && maxObs[i] >= 0.5f;
+        if (canEverSawHbOn) {
+            return false;
+        }
+        // Respaldo cuando CAN(45) queda fijo en 0 en la Pathfinder R52
+        return vehicleRestrictionState == 0;
+    }
+
+    public synchronized String getHandBrakeSource() {
+        if (demoMode) return "DEMO";
+        int i = idx(TYPE_HAND_BRAKE);
+        boolean canEverSawHbOn = hasLive[i] && maxObs[i] >= 0.5f;
+        if ((hasLive[i] && Math.abs(liveVal[i]) >= 0.5f) || canEverSawHbOn) {
+            return "CAN(45)";
+        }
+        if (vehicleRestrictionState >= 0) return "RESTR(" + vehicleRestrictionState + ")";
+        if (hasLive[i]) return "CAN(45)";
+        return I18n.t("N/D", "N/A");
     }
 
     /** Testigo real de reserva de combustible vía FUEL_LOW (44). */

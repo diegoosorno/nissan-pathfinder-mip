@@ -365,7 +365,8 @@ public class AnalogClusterView extends LinearLayout implements ClusterSkin {
         }
         tvBadges.setText(b.toString().trim());
         tvBadges.setTextColor(b.indexOf("PARK") >= 0 || b.indexOf("FUEL") >= 0
-                ? Color.rgb(255, 92, 62) : Color.rgb(98, 206, 255));
+                ? Color.rgb(255, 92, 62)
+                : (nightMode ? Color.rgb(98, 206, 255) : Color.rgb(0, 114, 158)));
 
         // Reloj analógico 1: Refrigerante (°C)
         if (s.hasValue(CanSensors.TYPE_ENGINE_COOLANT_TEMPERATURE)) {
@@ -396,7 +397,7 @@ public class AnalogClusterView extends LinearLayout implements ClusterSkin {
             float psi = mpa * 145.04f;
             cardValue[0].setText(String.format(Locale.US, "%.0f PSI", psi));
             if (psi < 10f && rpm > 900f) cardValue[0].setTextColor(Color.rgb(255, 68, 56));
-            else cardValue[0].setTextColor(Color.rgb(112, 212, 255));
+            else cardValue[0].setTextColor(nightMode ? Color.rgb(112, 212, 255) : Color.rgb(0, 114, 158));
         } else {
             cardValue[0].setText("--- PSI");
             cardValue[0].setTextColor(normalColor);
@@ -432,11 +433,11 @@ public class AnalogClusterView extends LinearLayout implements ClusterSkin {
             } else {
                 cardValue[3].setText("--- km/L");
             }
-            cardValue[3].setTextColor(Color.rgb(88, 224, 134));
+            cardValue[3].setTextColor(nightMode ? Color.rgb(88, 224, 134) : Color.rgb(18, 128, 66));
         } else if (s.hasValue(CanSensors.TYPE_MOMENT_FUEL_CONSUMPTION)) {
             float mom = s.getValue(CanSensors.TYPE_MOMENT_FUEL_CONSUMPTION, 0f);
             cardValue[3].setText(String.format(Locale.US, "%.1f km/L", mom));
-            cardValue[3].setTextColor(Color.rgb(88, 224, 134));
+            cardValue[3].setTextColor(nightMode ? Color.rgb(88, 224, 134) : Color.rgb(18, 128, 66));
         } else {
             cardValue[3].setText("--- km/L");
             cardValue[3].setTextColor(normalColor);

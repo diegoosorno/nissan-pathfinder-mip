@@ -2,6 +2,7 @@ package com.pathfinder.dashboardr52;
 
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.app.UiModeManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -29,7 +30,9 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
@@ -68,6 +71,10 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
     private LocationManager locationManager;
     private ActivityManager activityManager;
     private Method getRestrictionMethod;
+    private Object displayManagerObj;
+    private Object displayListenerProxy;
+    private Method addDisplayListenerMethod;
+    private Method removeDisplayListenerMethod;
     private boolean restrictionReceiverRegistered = false;
     private int rpmResubscribeAttempts = 0;
 
@@ -84,6 +91,7 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
         public void onReceive(Context context, Intent intent) {
             if (intent != null && intent.hasExtra("restrictionState")) {
                 canSensors.vehicleRestrictionState = intent.getIntExtra("restrictionState", -1);
+                canSensors.restrictionEvents++;
             }
         }
     };
@@ -121,6 +129,7 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
             if (canSensors.isDemoMode()) {
                 canSensors.stepDemo(0.05f);
             }
+            canSensors.stepRpmEstimator(0.05f);
 
             boolean wantNight;
             if (themeMode == THEME_NIGHT) {
@@ -248,7 +257,7 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
 
         // Botón compacto selector de skin (click abre barra; long-click cambia rápido)
         btnSkinPicker = new Button(this);
-        btnSkinPicker.setText("PF 2026 ▾");
+        btnSkinPicker.setText("PF 2026 v");
         btnSkinPicker.setTextSize(10.5f);
         btnSkinPicker.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
         btnSkinPicker.setSingleLine(true);
@@ -430,7 +439,7 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
             }
         }
 
-        btnSkinPicker.setText(clusterSkins[currentSkinIndex].getButtonLabel() + (skinPickerOpen ? " ▴" : " ▾"));
+        btnSkinPicker.setText(clusterSkins[currentSkinIndex].getButtonLabel() + (skinPickerOpen ? " ^" : " v"));
         btnSkinPicker.setTextColor(skinPickerOpen ? Color.WHITE : cyan);
         btnSkinPicker.setBackgroundColor(skinPickerOpen
                 ? crimson
@@ -487,6 +496,16 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
         } else {
             canSensors.uiNightMode = 0;
         }
+        if (canSensors.uiNightMode == 0) {
+            try {
+                UiModeManager um = (UiModeManager) getSystemService(Context.UI_MODE_SERVICE);
+                if (um != null) {
+                    int nm = um.getNightMode();
+                    if (nm == UiModeManager.MODE_NIGHT_YES) canSensors.uiNightMode = 2;
+                    else if (nm == UiModeManager.MODE_NIGHT_NO) canSensors.uiNightMode = 1;
+                }
+            } catch (Throwable ignored) {}
+        }
     }
 
     @Override
@@ -525,11 +544,13 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
         rpmResubscribeAttempts = 0;
         registerAllCanSensors();
         registerIviLocation();
+        registerVirtualDisplayListener();
         pollVehicleRestrictionState();
         if (!restrictionReceiverRegistered) {
             try {
+                // Acción real emitida por ActivityManagerService.java:337 en IT Gen 5
                 registerReceiver(restrictionReceiver,
-                        new IntentFilter("com.ygomi.ivi.intent.action.UPDATE_RUNNING_RESTRICTION"));
+                        new IntentFilter("android.intent.action.Restriction"));
                 restrictionReceiverRegistered = true;
             } catch (Exception ignored) {}
         }
@@ -541,6 +562,7 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
     protected void onPause() {
         super.onPause();
         uiHandler.removeCallbacks(tickRunnable);
+        unregisterVirtualDisplayListener();
         if (restrictionReceiverRegistered) {
             try { unregisterReceiver(restrictionReceiver); } catch (Exception ignored) {}
             restrictionReceiverRegistered = false;
@@ -551,6 +573,52 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
         if (locationManager != null) {
             try { locationManager.removeUpdates(this); } catch (Exception ignored) {}
         }
+    }
+
+    private void registerVirtualDisplayListener() {
+        if (displayListenerProxy != null) return;
+        try {
+            Class<?> mgrCls = Class.forName("com.ygomi.ivi.VirtualDisplayManager");
+            Class<?> lstCls = Class.forName("com.ygomi.ivi.VirtualDisplayListener");
+            displayManagerObj = mgrCls.getConstructor().newInstance();
+            addDisplayListenerMethod = mgrCls.getMethod("addListener", lstCls);
+            removeDisplayListenerMethod = mgrCls.getMethod("removeListener", lstCls);
+            displayListenerProxy = Proxy.newProxyInstance(
+                    lstCls.getClassLoader(),
+                    new Class<?>[] { lstCls },
+                    new InvocationHandler() {
+                        @Override
+                        public Object invoke(Object proxy, Method method, Object[] args) {
+                            String mName = method != null ? method.getName() : "";
+                            if ("onIndicateDisplayMode".equals(mName) && args != null && args.length > 0 && args[0] instanceof Integer) {
+                                int state = ((Integer) args[0]).intValue();
+                                if (state == 1 || state == 2) {
+                                    canSensors.iviDisplayMode = state;
+                                }
+                                canSensors.iviDisplayModeEvents++;
+                            } else if ("onNotifyVehicleRestrictionState".equals(mName) && args != null && args.length > 0 && args[0] instanceof Integer) {
+                                canSensors.vehicleRestrictionState = ((Integer) args[0]).intValue();
+                                canSensors.restrictionEvents++;
+                            }
+                            return null;
+                        }
+                    });
+            addDisplayListenerMethod.invoke(displayManagerObj, displayListenerProxy);
+            canSensors.displayListenerActive = true;
+        } catch (Throwable ignored) {
+            canSensors.displayListenerActive = false;
+            displayListenerProxy = null;
+        }
+    }
+
+    private void unregisterVirtualDisplayListener() {
+        if (displayManagerObj != null && displayListenerProxy != null && removeDisplayListenerMethod != null) {
+            try {
+                removeDisplayListenerMethod.invoke(displayManagerObj, displayListenerProxy);
+            } catch (Throwable ignored) {}
+        }
+        displayListenerProxy = null;
+        canSensors.displayListenerActive = false;
     }
 
     private void pollVehicleRestrictionState() {

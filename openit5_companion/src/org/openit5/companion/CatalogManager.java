@@ -40,8 +40,8 @@ import java.util.regex.Pattern;
 public final class CatalogManager {
 
     public static final String COMPANION_NAME = "OpenIT5 Companion";
-    public static final String COMPANION_VERSION = "1.1";
-    public static final String USER_AGENT = "OpenIT5-Companion/1.1";
+    public static final String COMPANION_VERSION = "1.2";
+    public static final String USER_AGENT = "OpenIT5-Companion/1.2";
     public static final String COMPANION_REPO = "diegoosorno/nissan-pathfinder-mip";
     public static final String COMPANION_ASSET_PATTERN = "openit5_companion*.apk";
     public static final String DEFAULT_CATALOG_URL =
@@ -91,8 +91,8 @@ public final class CatalogManager {
             + "      \"githubRepo\": \"diegoosorno/nissan-pathfinder-mip\",\n"
             + "      \"assetPattern\": \"dashboard_r52*.apk\",\n"
             + "      \"minSdk\": 10,\n"
-            + "      \"summaryEs\": \"Tablero multi-skin v2.3 (Clásica, Enhanced, Pathfinder 2026, NISMO GT y 80s VFD), selector persistente, relojes de temperatura, TPMS, 42 señales CAN y Factory Specs.\",\n"
-            + "      \"summaryEn\": \"Multi-skin cluster v2.3 (Classic, Enhanced, Pathfinder 2026, NISMO GT, and 80s VFD), persistent skin picker, temp gauges, TPMS, 42 CAN signals, and Factory Specs.\"\n"
+            + "      \"summaryEs\": \"Tablero multi-skin v2.4 (Clásica, Enhanced, Pathfinder 2026, NISMO GT y 80s VFD), estimador RPM continuo, freno de mano, faros automáticos, TPMS y 42 señales CAN.\",\n"
+            + "      \"summaryEn\": \"Multi-skin cluster v2.4 (Classic, Enhanced, Pathfinder 2026, NISMO GT, and 80s VFD), continuous RPM estimator, parking brake, auto headlights, TPMS, and 42 CAN signals.\"\n"
             + "    },\n"
             + "    {\n"
             + "      \"id\": \"openit5-store\",\n"
