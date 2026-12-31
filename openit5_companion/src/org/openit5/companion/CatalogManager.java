@@ -40,8 +40,8 @@ import java.util.regex.Pattern;
 public final class CatalogManager {
 
     public static final String COMPANION_NAME = "OpenIT5 Companion";
-    public static final String COMPANION_VERSION = "1.2";
-    public static final String USER_AGENT = "OpenIT5-Companion/1.2";
+    public static final String COMPANION_VERSION = "1.3";
+    public static final String USER_AGENT = "OpenIT5-Companion/1.3";
     public static final String COMPANION_REPO = "diegoosorno/nissan-pathfinder-mip";
     public static final String COMPANION_ASSET_PATTERN = "openit5_companion*.apk";
     public static final String DEFAULT_CATALOG_URL =
@@ -58,6 +58,42 @@ public final class CatalogManager {
             + "  \"catalogName\": \"OpenIT5 Community Catalog\",\n"
             + "  \"updatedAt\": \"2026-12-31\",\n"
             + "  \"apps\": [\n"
+            + "    {\n"
+            + "      \"id\": \"openit5-media\",\n"
+            + "      \"name\": \"OpenIT5 Now Playing\",\n"
+            + "      \"packageName\": \"org.openit5.media\",\n"
+            + "      \"author\": \"diegoosorno\",\n"
+            + "      \"category\": \"media\",\n"
+            + "      \"githubRepo\": \"diegoosorno/nissan-pathfinder-mip\",\n"
+            + "      \"assetPattern\": \"openit5_media*.apk\",\n"
+            + "      \"minSdk\": 10,\n"
+            + "      \"summaryEs\": \"Control multimedia en vivo con carátulas de álbum vía OpenIT5 Companion (Spotify, YouTube Music, podcasts), barra de progreso táctil y atenuación nocturna CAN.\",\n"
+            + "      \"summaryEn\": \"Live media controller with album artwork via OpenIT5 Companion (Spotify, YouTube Music, podcasts), touch seek bar, and CAN night dimming.\"\n"
+            + "    },\n"
+            + "    {\n"
+            + "      \"id\": \"openit5-offroad\",\n"
+            + "      \"name\": \"OpenIT5 Off-Road\",\n"
+            + "      \"packageName\": \"org.openit5.offroad\",\n"
+            + "      \"author\": \"diegoosorno\",\n"
+            + "      \"category\": \"telemetry\",\n"
+            + "      \"githubRepo\": \"diegoosorno/nissan-pathfinder-mip\",\n"
+            + "      \"assetPattern\": \"openit5_offroad*.apk\",\n"
+            + "      \"minSdk\": 10,\n"
+            + "      \"summaryEs\": \"Telemetría Overland 4x4 y remolque 100% offline: inclinómetro Pitch/Roll, ángulo de ruedas, brújula GPS 'ivi', temperaturas de remolque, TPMS y checklist pre-viaje.\",\n"
+            + "      \"summaryEn\": \"100% offline Overland 4x4 & towing telemetry: Pitch/Roll inclinometer, live wheel steering angle, 'ivi' GPS compass, towing thermals, TPMS, and pre-trip checklist.\"\n"
+            + "    },\n"
+            + "    {\n"
+            + "      \"id\": \"openit5-launcher\",\n"
+            + "      \"name\": \"OpenIT5 Launcher\",\n"
+            + "      \"packageName\": \"org.openit5.launcher\",\n"
+            + "      \"author\": \"diegoosorno\",\n"
+            + "      \"category\": \"launcher\",\n"
+            + "      \"githubRepo\": \"diegoosorno/nissan-pathfinder-mip\",\n"
+            + "      \"assetPattern\": \"openit5_launcher*.apk\",\n"
+            + "      \"minSdk\": 10,\n"
+            + "      \"summaryEs\": \"Launcher cockpit reversible para probar sustituir App Garage: widgets Now Playing y CAN, pantallas OEM nativas, cajón paginado y botón seguro de regreso a App Garage.\",\n"
+            + "      \"summaryEn\": \"Reversible cockpit launcher to test replacing App Garage: Now Playing & CAN widgets, native OEM screens, paged app deck, and safe 1-tap return to App Garage.\"\n"
+            + "    },\n"
             + "    {\n"
             + "      \"id\": \"openit5-weather\",\n"
             + "      \"name\": \"OpenIT5 Weather\",\n"

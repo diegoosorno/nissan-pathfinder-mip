@@ -280,7 +280,7 @@ public final class MipBridgeService extends Service {
                     new SlipTcpStack.HttpHandler() {
                         @Override
                         public SlipTcpStack.HttpResponse handle(int dstPort, String method, String path, String body) {
-                            return handleStoreHttp(dstPort, method, path);
+                            return handleStoreHttp(dstPort, method, path, body);
                         }
                     },
                     new SlipTcpStack.LogSink() {
@@ -348,7 +348,7 @@ public final class MipBridgeService extends Service {
         }
     }
 
-    private SlipTcpStack.HttpResponse handleStoreHttp(int dstPort, String method, String rawPath) {
+    private SlipTcpStack.HttpResponse handleStoreHttp(int dstPort, String method, String rawPath, String body) {
         if (dstPort != 8088) {
             return SlipTcpStack.HttpResponse.notFound("Puerto no soportado: " + dstPort);
         }
@@ -360,15 +360,64 @@ public final class MipBridgeService extends Service {
             path = path.substring(0, q);
         }
 
-        appendLog(this, "API :8088 " + method + " " + path);
+        if (!"/api/media".equals(path) && !"/api/media/art".equals(path)) {
+            appendLog(this, "API :8088 " + method + " " + path);
+        }
         CatalogManager cm = CatalogManager.getInstance(this);
 
         if ("/api/ping".equals(path)) {
             String json = "{\"status\":\"ok\",\"companion\":\"" + CatalogManager.COMPANION_NAME
                     + "\",\"version\":\"" + CatalogManager.COMPANION_VERSION
                     + "\",\"apps\":" + cm.getAppCount()
-                    + ",\"weather\":true}";
+                    + ",\"weather\":true"
+                    + ",\"media\":true"
+                    + ",\"mediaPermission\":" + MediaBridge.hasNotificationAccess(this) + "}";
             return SlipTcpStack.HttpResponse.json(200, json);
+        }
+
+        if ("/api/media".equals(path)) {
+            return SlipTcpStack.HttpResponse.json(200, MediaBridge.getStateJson(this));
+        }
+
+        if ("/api/media/art".equals(path)) {
+            byte[] art = MediaBridge.getArtBytes();
+            if (art == null || art.length == 0) {
+                return SlipTcpStack.HttpResponse.notFound("No album art");
+            }
+            SlipTcpStack.HttpResponse resp = new SlipTcpStack.HttpResponse(
+                    200, "OK", "image/jpeg", art);
+            String hash = MediaBridge.getArtHash();
+            if (hash != null && !hash.isEmpty()) {
+                resp.extraHeaders.put("X-Art-Hash", hash);
+            }
+            return resp;
+        }
+
+        if ("/api/media/cmd".equals(path)) {
+            java.util.Map<String, String> params = parseQueryParams(query);
+            String action = params.get("action");
+            long posMs = parseLongParam(params.get("pos"), 0L);
+            if (params.containsKey("delta")) {
+                posMs = parseLongParam(params.get("delta"), 0L);
+            }
+            if ((action == null || action.isEmpty()) && body != null && !body.trim().isEmpty()) {
+                String trimmed = body.trim();
+                if (trimmed.startsWith("{")) {
+                    try {
+                        org.json.JSONObject jo = new org.json.JSONObject(trimmed);
+                        action = jo.optString("action", "");
+                        if (jo.has("delta")) posMs = jo.optLong("delta", 0L);
+                        else if (jo.has("pos")) posMs = jo.optLong("pos", 0L);
+                    } catch (Exception ignored) {}
+                } else {
+                    java.util.Map<String, String> fp = parseQueryParams(trimmed);
+                    action = fp.get("action");
+                    if (fp.containsKey("delta")) posMs = parseLongParam(fp.get("delta"), 0L);
+                    else if (fp.containsKey("pos")) posMs = parseLongParam(fp.get("pos"), 0L);
+                }
+            }
+            appendLog(this, "Media CMD: " + (action != null ? action : "(empty)"));
+            return SlipTcpStack.HttpResponse.json(200, MediaBridge.executeCommand(this, action, posMs));
         }
 
         if ("/api/weather".equals(path)) {
@@ -434,6 +483,15 @@ public final class MipBridgeService extends Service {
             } catch (Exception ignored) {}
         }
         return map;
+    }
+
+    private static long parseLongParam(String raw, long fallback) {
+        if (raw == null || raw.trim().isEmpty()) return fallback;
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
     }
 
     private static Double parseDoubleParam(String raw) {

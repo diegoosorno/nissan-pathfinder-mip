@@ -74,6 +74,8 @@ public final class MainActivity extends Activity {
     private TextView tvStatus;
     private TextView tvDevice;
     private TextView tvHeadUnit;
+    private TextView tvMediaStatus;
+    private Button btnMediaAccess;
     private TextView tvRxCount;
     private TextView tvTxCount;
     private Button btnToggleBridge;
@@ -114,6 +116,12 @@ public final class MainActivity extends Activity {
         } else {
             registerReceiver(stateReceiver, f);
         }
+        refreshLiveState();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
         refreshLiveState();
     }
 
@@ -237,6 +245,34 @@ public final class MainActivity extends Activity {
         tvTxCount = makeMetricChip(countersRow, "TX FRAMES", "0", COL_COPPER);
 
         statusCard.addView(countersRow);
+
+        // Estado del Media Bridge (NotificationListenerService para OpenIT5 Now Playing)
+        LinearLayout mediaRow = new LinearLayout(this);
+        mediaRow.setOrientation(LinearLayout.HORIZONTAL);
+        mediaRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams mrLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mrLp.topMargin = dp(12);
+
+        tvMediaStatus = new TextView(this);
+        tvMediaStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        tvMediaStatus.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        mediaRow.addView(tvMediaStatus, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        btnMediaAccess = makePillButton("ACTIVAR MEDIA ACCESS", COL_COPPER, COL_BG);
+        btnMediaAccess.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "No se pudo abrir ajustes de notificaciones", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+        mediaRow.addView(btnMediaAccess);
+        statusCard.addView(mediaRow, mrLp);
+
         page.addView(statusCard, scLp);
 
         // ── Action Bar ──────────────────────────────────────────────────────
@@ -420,6 +456,19 @@ public final class MainActivity extends Activity {
 
         tvRxCount.setText(String.valueOf(MipBridgeService.rxFrames));
         tvTxCount.setText(String.valueOf(MipBridgeService.txFrames));
+
+        if (tvMediaStatus != null && btnMediaAccess != null) {
+            boolean mediaOk = MediaBridge.hasNotificationAccess(this);
+            if (mediaOk) {
+                tvMediaStatus.setText("NOW PLAYING: ACTIVO");
+                tvMediaStatus.setTextColor(COL_JADE);
+                btnMediaAccess.setVisibility(View.GONE);
+            } else {
+                tvMediaStatus.setText("NOW PLAYING: SIN ACCESO");
+                tvMediaStatus.setTextColor(COL_COPPER);
+                btnMediaAccess.setVisibility(View.VISIBLE);
+            }
+        }
 
         List<String> logs = MipBridgeService.getRecentLogs();
         if (logs.isEmpty()) {

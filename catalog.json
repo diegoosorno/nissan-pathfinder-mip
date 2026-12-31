@@ -4,6 +4,45 @@
   "updatedAt": "2026-12-31",
   "apps": [
     {
+      "id": "openit5-media",
+      "name": "OpenIT5 Now Playing",
+      "packageName": "org.openit5.media",
+      "author": "diegoosorno",
+      "category": "media",
+      "githubRepo": "diegoosorno/nissan-pathfinder-mip",
+      "assetPattern": "openit5_media*.apk",
+      "minSdk": 10,
+      "supportedVehicles": ["ALL"],
+      "summaryEs": "Control multimedia en vivo con carátulas de álbum vía OpenIT5 Companion (Spotify, YouTube Music, podcasts), barra de progreso táctil y atenuación nocturna CAN.",
+      "summaryEn": "Live media controller with album artwork via OpenIT5 Companion (Spotify, YouTube Music, podcasts), touch seek bar, and CAN night dimming."
+    },
+    {
+      "id": "openit5-offroad",
+      "name": "OpenIT5 Off-Road",
+      "packageName": "org.openit5.offroad",
+      "author": "diegoosorno",
+      "category": "telemetry",
+      "githubRepo": "diegoosorno/nissan-pathfinder-mip",
+      "assetPattern": "openit5_offroad*.apk",
+      "minSdk": 10,
+      "supportedVehicles": ["ALL"],
+      "summaryEs": "Telemetría Overland 4x4 y remolque 100% offline: inclinómetro Pitch/Roll, ángulo de ruedas, brújula GPS 'ivi', temperaturas de remolque, TPMS y checklist pre-viaje.",
+      "summaryEn": "100% offline Overland 4x4 & towing telemetry: Pitch/Roll inclinometer, live wheel steering angle, 'ivi' GPS compass, towing thermals, TPMS, and pre-trip checklist."
+    },
+    {
+      "id": "openit5-launcher",
+      "name": "OpenIT5 Launcher",
+      "packageName": "org.openit5.launcher",
+      "author": "diegoosorno",
+      "category": "launcher",
+      "githubRepo": "diegoosorno/nissan-pathfinder-mip",
+      "assetPattern": "openit5_launcher*.apk",
+      "minSdk": 10,
+      "supportedVehicles": ["ALL"],
+      "summaryEs": "Launcher cockpit reversible para probar sustituir App Garage: widgets Now Playing y CAN, pantallas OEM nativas, cajón paginado y botón seguro de regreso a App Garage.",
+      "summaryEn": "Reversible cockpit launcher to test replacing App Garage: Now Playing & CAN widgets, native OEM screens, paged app deck, and safe 1-tap return to App Garage."
+    },
+    {
       "id": "openit5-weather",
       "name": "OpenIT5 Weather",
       "packageName": "org.openit5.weather",

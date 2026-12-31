@@ -74,6 +74,33 @@ $projects = @(
         )
     },
     @{
+        Name      = "openit5_media"
+        Dir       = "openit5_media"
+        Required  = $true
+        Artifacts = @(
+            @{ Src = "build\openit5_media.epk"; Dst = "openit5_media.epk" },
+            @{ Src = "build\openit5_media.apk"; Dst = "openit5_media.apk" }
+        )
+    },
+    @{
+        Name      = "openit5_offroad"
+        Dir       = "openit5_offroad"
+        Required  = $true
+        Artifacts = @(
+            @{ Src = "build\openit5_offroad.epk"; Dst = "openit5_offroad.epk" },
+            @{ Src = "build\openit5_offroad.apk"; Dst = "openit5_offroad.apk" }
+        )
+    },
+    @{
+        Name      = "openit5_launcher"
+        Dir       = "openit5_launcher"
+        Required  = $true
+        Artifacts = @(
+            @{ Src = "build\openit5_launcher.epk"; Dst = "openit5_launcher.epk" },
+            @{ Src = "build\openit5_launcher.apk"; Dst = "openit5_launcher.apk" }
+        )
+    },
+    @{
         Name      = "openit5_companion"
         Dir       = "openit5_companion"
         Required  = $false

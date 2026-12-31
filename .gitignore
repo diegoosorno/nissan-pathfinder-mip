@@ -13,6 +13,12 @@ openit5_maps/build/
 openit5_maps/keystore.ks
 openit5_weather/build/
 openit5_weather/keystore.ks
+openit5_media/build/
+openit5_media/keystore.ks
+openit5_offroad/build/
+openit5_offroad/keystore.ks
+openit5_launcher/build/
+openit5_launcher/keystore.ks
 dashboard_r52/build/
 dashboard_r52/keystore.ks
 pathfinder_inspector/build/
