@@ -780,7 +780,7 @@ public final class MapCanvasView extends View {
             canvas.drawCircle(x, y, 5.5f, markerStrokePaint);
 
             if (showLabels && wp.name.length() > 0 && i < 16) {
-                String lbl = wp.name.length() > 16 ? wp.name.substring(0, 15) + "…" : wp.name;
+                String lbl = wp.name.length() > 16 ? wp.name.substring(0, 15) + "..." : wp.name;
                 drawBadge(canvas, x, y - 16f, lbl, Color.rgb(56, 212, 255));
             }
         }

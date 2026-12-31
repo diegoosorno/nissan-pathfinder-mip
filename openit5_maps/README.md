@@ -46,15 +46,15 @@ Requires only Python 3 (zero external pip packages):
 # Generate a synthetic offline demo pack (no internet required)
 python openit5_maps\tools\build_mbtiles.py --offline-demo-pack --out demo_cdmx.mbtiles
 
-# Download a preset city with embedded Overpass POIs
-python openit5_maps\tools\build_mbtiles.py --preset cdmx --min-zoom 10 --max-zoom 15 --style voyager --with-pois --out cdmx.mbtiles
+# Download a preset city or state with embedded Overpass POIs
+python openit5_maps\tools\build_mbtiles.py --preset cdmx --min-zoom 8 --max-zoom 15 --style esri_street --with-pois --out cdmx.mbtiles
 
 # Download a custom bounding box (min_lon,min_lat,max_lon,max_lat)
 python openit5_maps\tools\build_mbtiles.py --bbox -99.35,19.25,-98.95,19.60 --min-zoom 11 --max-zoom 14 --name "CDMX Custom" --out cdmx_custom.mbtiles
 ```
 
-Available presets: `cdmx`, `guadalajara`, `monterrey`, `queretaro`, `puebla`, `cancun`, `mexico_base`, `austin`, `houston`, `los_angeles`, `san_diego`.  
-Available styles: `osm`, `voyager`, `dark`, `topo`, or custom `--tile-url`.
+Available presets: `cdmx`, `morelos`, `edomex`, `hidalgo`, `puebla_estado`, `guadalajara`, `monterrey`, `queretaro`, `puebla`, `cancun`, `mexico_base`, `austin`, `houston`, `los_angeles`, `san_diego`.  
+Available styles: `esri_street`, `esri_topo`, `osm`, `voyager`, `dark`, `topo`, or custom `--tile-url`.
 
 ---
 

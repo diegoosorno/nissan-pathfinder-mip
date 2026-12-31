@@ -373,6 +373,8 @@ public final class MainActivity extends Activity implements
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         btnCenterAction = makeHudButton("X", 11.5f);
+        btnCenterAction.setSingleLine(true);
+        btnCenterAction.setPadding(2, 0, 2, 0);
         btnCenterAction.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -383,7 +385,7 @@ public final class MainActivity extends Activity implements
                 }
             }
         });
-        centerPill.addView(btnCenterAction, new LinearLayout.LayoutParams(34, 34));
+        centerPill.addView(btnCenterAction, new LinearLayout.LayoutParams(44, 34));
 
         FrameLayout.LayoutParams tcLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
@@ -396,7 +398,9 @@ public final class MainActivity extends Activity implements
         hudTopRight.setOrientation(LinearLayout.HORIZONTAL);
         hudTopRight.setGravity(Gravity.CENTER_VERTICAL);
 
-        btnCompass = makeHudButton("N↑ 0°", 11.5f);
+        btnCompass = makeHudButton("N↑ 0", 11.5f);
+        btnCompass.setSingleLine(true);
+        btnCompass.setPadding(2, 0, 2, 0);
         btnCompass.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -405,11 +409,13 @@ public final class MainActivity extends Activity implements
                 updateCompassButton();
             }
         });
-        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(82, 42);
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(96, 42);
         cLp.setMargins(0, 0, 6, 0);
         hudTopRight.addView(btnCompass, cLp);
 
         btnTheme = makeHudButton("AUTO", 11f);
+        btnTheme.setSingleLine(true);
+        btnTheme.setPadding(2, 0, 2, 0);
         btnTheme.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -419,18 +425,20 @@ public final class MainActivity extends Activity implements
                 applyTheme();
             }
         });
-        LinearLayout.LayoutParams thLp = new LinearLayout.LayoutParams(56, 42);
+        LinearLayout.LayoutParams thLp = new LinearLayout.LayoutParams(76, 42);
         thLp.setMargins(0, 0, 6, 0);
         hudTopRight.addView(btnTheme, thLp);
 
-        btnMenu = makeHudButton("MENU ☰", 11.5f);
+        btnMenu = makeHudButton("MENU", 11.5f);
+        btnMenu.setSingleLine(true);
+        btnMenu.setPadding(2, 0, 2, 0);
         btnMenu.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 toggleDrawer(!drawerOpen, currentDrawerTab);
             }
         });
-        hudTopRight.addView(btnMenu, new LinearLayout.LayoutParams(88, 42));
+        hudTopRight.addView(btnMenu, new LinearLayout.LayoutParams(78, 42));
 
         FrameLayout.LayoutParams trLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
@@ -438,37 +446,44 @@ public final class MainActivity extends Activity implements
         trLp.setMargins(0, 10, 10, 0);
         root.addView(hudTopRight, trLp);
 
-        // 5. Right-Edge Map Controls (+, Z, -, Recenter, Quick Fav)
+        // 5. Right-Edge Map Controls (+, Z, -, GPS, Quick Fav)
         rightControls = new LinearLayout(this);
         rightControls.setOrientation(LinearLayout.VERTICAL);
         rightControls.setGravity(Gravity.CENTER_HORIZONTAL);
 
         btnZoomIn = makeHudButton("+", 22f);
+        btnZoomIn.setSingleLine(true);
+        btnZoomIn.setPadding(0, 0, 0, 0);
         btnZoomIn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 mapView.zoomBy(1.0);
             }
         });
-        rightControls.addView(btnZoomIn, makeRightBtnLp(50, 48, 0));
+        rightControls.addView(btnZoomIn, makeRightBtnLp(54, 48, 0));
 
         tvZoomBadge = new TextView(this);
         tvZoomBadge.setText("Z13");
-        tvZoomBadge.setTextSize(10f);
+        tvZoomBadge.setTextSize(10.5f);
+        tvZoomBadge.setSingleLine(true);
         tvZoomBadge.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
         tvZoomBadge.setGravity(Gravity.CENTER);
-        rightControls.addView(tvZoomBadge, makeRightBtnLp(50, 22, 3));
+        rightControls.addView(tvZoomBadge, makeRightBtnLp(54, 26, 3));
 
-        btnZoomOut = makeHudButton("−", 22f);
+        btnZoomOut = makeHudButton("-", 24f);
+        btnZoomOut.setSingleLine(true);
+        btnZoomOut.setPadding(0, 0, 0, 0);
         btnZoomOut.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 mapView.zoomBy(-1.0);
             }
         });
-        rightControls.addView(btnZoomOut, makeRightBtnLp(50, 48, 3));
+        rightControls.addView(btnZoomOut, makeRightBtnLp(54, 48, 3));
 
-        btnRecenter = makeHudButton("◎", 20f);
+        btnRecenter = makeHudButton("GPS", 11f);
+        btnRecenter.setSingleLine(true);
+        btnRecenter.setPadding(2, 0, 2, 0);
         btnRecenter.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -479,13 +494,15 @@ public final class MainActivity extends Activity implements
                     mapView.setFollowGps(false);
                     mapView.centerOn(activeMap.centerLat, activeMap.centerLon, activeMap.centerZoom);
                 } else {
-                    showToast(I18n.t("Esperando fix GPS…", "Waiting for GPS fix…"));
+                    showToast(I18n.t("Esperando fix GPS...", "Waiting for GPS fix..."));
                 }
             }
         });
-        rightControls.addView(btnRecenter, makeRightBtnLp(50, 48, 10));
+        rightControls.addView(btnRecenter, makeRightBtnLp(54, 48, 10));
 
         btnQuickFav = makeHudButton("★", 18f);
+        btnQuickFav.setSingleLine(true);
+        btnQuickFav.setPadding(0, 0, 0, 0);
         btnQuickFav.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -494,7 +511,7 @@ public final class MainActivity extends Activity implements
                 promptSaveWaypoint(lat, lon, "");
             }
         });
-        rightControls.addView(btnQuickFav, makeRightBtnLp(50, 48, 6));
+        rightControls.addView(btnQuickFav, makeRightBtnLp(54, 48, 6));
 
         FrameLayout.LayoutParams rcLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
@@ -577,7 +594,7 @@ public final class MainActivity extends Activity implements
         });
         pinBar.addView(btnPinFav, makeRowBtnLp(74, 38, 4));
 
-        btnPinClose = makeActionBtn("✕", Color.rgb(40, 50, 66), Color.WHITE);
+        btnPinClose = makeActionBtn("X", Color.rgb(40, 50, 66), Color.WHITE);
         btnPinClose.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -648,7 +665,7 @@ public final class MainActivity extends Activity implements
             drawerTabLines[i] = ul;
         }
 
-        btnDrawerClose = makeActionBtn("✕", Color.rgb(42, 52, 68), Color.WHITE);
+        btnDrawerClose = makeActionBtn("X", Color.rgb(42, 52, 68), Color.WHITE);
         btnDrawerClose.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -700,7 +717,7 @@ public final class MainActivity extends Activity implements
         etSearch = new EditText(this);
         etSearch.setSingleLine(true);
         etSearch.setTextSize(13f);
-        etSearch.setHint(I18n.t("Ciudad, gasolinera, lugar…", "City, fuel, place…"));
+        etSearch.setHint(I18n.t("Ciudad, gasolinera, lugar...", "City, fuel, place..."));
         etSearch.setTextColor(Color.WHITE);
         etSearch.setHintTextColor(Color.rgb(120, 140, 162));
         etSearch.setBackgroundColor(Color.rgb(18, 26, 38));
@@ -834,7 +851,7 @@ public final class MainActivity extends Activity implements
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setPadding(0, 0, 0, 6);
 
-        btnGpxRec = makeActionBtn(I18n.t("● GRABAR RUTA", "● REC TRACK"), COL_RED, Color.WHITE);
+        btnGpxRec = makeActionBtn(I18n.t("* GRABAR RUTA", "* REC TRACK"), COL_RED, Color.WHITE);
         btnGpxRec.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1101,20 +1118,20 @@ public final class MainActivity extends Activity implements
     }
 
     private void applyTheme() {
-        int glassFill = effectiveNight ? Color.argb(214, 8, 13, 20) : Color.argb(228, 238, 244, 250);
-        int glassStroke = effectiveNight ? Color.rgb(34, 58, 78) : Color.rgb(138, 162, 186);
-        int mainText = effectiveNight ? Color.rgb(244, 248, 255) : Color.rgb(14, 24, 38);
-        int subText = effectiveNight ? Color.rgb(142, 186, 214) : Color.rgb(42, 68, 94);
+        int glassFill = effectiveNight ? Color.argb(218, 8, 13, 20) : Color.argb(236, 238, 244, 250);
+        int glassStroke = effectiveNight ? Color.rgb(34, 58, 78) : Color.rgb(112, 138, 166);
+        int mainText = effectiveNight ? Color.rgb(244, 248, 255) : Color.rgb(12, 22, 36);
+        int subText = effectiveNight ? Color.rgb(154, 198, 224) : Color.rgb(22, 42, 64);
+        int accentCyan = effectiveNight ? COL_CYAN : Color.rgb(0, 108, 152);
+        int gearBg = effectiveNight ? Color.rgb(18, 30, 44) : Color.rgb(214, 228, 240);
 
         mapView.setNightMode(effectiveNight);
 
         hudTopLeft.setBackgroundDrawable(makeGlassBox(glassFill, glassStroke, 8f));
         tvSpeed.setTextColor(mainText);
         tvSpeedUnit.setTextColor(subText);
-        tvGear.setBackgroundDrawable(makeGlassBox(
-                effectiveNight ? Color.rgb(18, 30, 44) : Color.rgb(208, 222, 236),
-                COL_CYAN, 4f));
-        tvGear.setTextColor(COL_CYAN);
+        tvGear.setBackgroundDrawable(makeGlassBox(gearBg, accentCyan, 4f));
+        tvGear.setTextColor(accentCyan);
         tvHudSub.setTextColor(subText);
 
         centerPill.setBackgroundDrawable(makeGlassBox(glassFill, hasTarget ? COL_COPPER : COL_RED, 10f));
@@ -1124,12 +1141,12 @@ public final class MainActivity extends Activity implements
         btnCenterAction.setTextColor(Color.WHITE);
 
         btnCompass.setBackgroundDrawable(makeGlassBox(glassFill, glassStroke, 8f));
-        btnCompass.setTextColor(mapView.isHeadingUp() ? COL_CYAN : mainText);
+        btnCompass.setTextColor(mapView.isHeadingUp() ? accentCyan : mainText);
 
         btnTheme.setBackgroundDrawable(makeGlassBox(glassFill, glassStroke, 8f));
         btnTheme.setTextColor(mainText);
-        if (themeMode == VehicleState.THEME_NIGHT) btnTheme.setText("☾");
-        else if (themeMode == VehicleState.THEME_DAY) btnTheme.setText("☀");
+        if (themeMode == VehicleState.THEME_NIGHT) btnTheme.setText(I18n.t("NOCHE", "NIGHT"));
+        else if (themeMode == VehicleState.THEME_DAY) btnTheme.setText(I18n.t("DIA", "DAY"));
         else btnTheme.setText("AUTO");
 
         btnMenu.setBackgroundDrawable(makeGlassBox(drawerOpen ? COL_COPPER : glassFill, drawerOpen ? COL_COPPER : glassStroke, 8f));
@@ -1141,13 +1158,13 @@ public final class MainActivity extends Activity implements
             rBtns[i].setTextColor(mainText);
         }
         tvZoomBadge.setBackgroundDrawable(makeGlassBox(glassFill, glassStroke, 6f));
-        tvZoomBadge.setTextColor(COL_CYAN);
+        tvZoomBadge.setTextColor(accentCyan);
         updateRecenterStyle();
 
         bottomLeftStrip.setBackgroundDrawable(makeGlassBox(glassFill, glassStroke, 6f));
         tvBottomStatus.setTextColor(subText);
 
-        pinBar.setBackgroundDrawable(makeGlassBox(glassFill, COL_CYAN, 10f));
+        pinBar.setBackgroundDrawable(makeGlassBox(glassFill, accentCyan, 10f));
         tvPinTitle.setTextColor(mainText);
         tvPinSub.setTextColor(subText);
 
@@ -1158,26 +1175,26 @@ public final class MainActivity extends Activity implements
 
     private void updateRecenterStyle() {
         boolean following = mapView.isFollowGps();
-        int glassFill = effectiveNight ? Color.argb(214, 8, 13, 20) : Color.argb(228, 238, 244, 250);
-        int glassStroke = effectiveNight ? Color.rgb(34, 58, 78) : Color.rgb(138, 162, 186);
+        int glassFill = effectiveNight ? Color.argb(218, 8, 13, 20) : Color.argb(236, 238, 244, 250);
+        int accentCyan = effectiveNight ? COL_CYAN : Color.rgb(0, 108, 152);
         btnRecenter.setBackgroundDrawable(makeGlassBox(
                 following ? glassFill : COL_COPPER,
-                following ? COL_CYAN : COL_COPPER,
+                following ? accentCyan : COL_COPPER,
                 8f));
-        btnRecenter.setTextColor(following ? COL_CYAN : Color.WHITE);
+        btnRecenter.setTextColor(following ? accentCyan : Color.WHITE);
     }
 
     private void refreshLanguage() {
-        btnMenu.setText(I18n.t("MENU ☰", "MENU ☰"));
+        btnMenu.setText("MENU");
         btnPinGuide.setText(I18n.t("IR", "GUIDE"));
         drawerTabLabels[0].setText(I18n.t("BUSCAR", "SEARCH"));
         drawerTabLabels[3].setText(I18n.t("MAPAS", "MAPS"));
-        etSearch.setHint(I18n.t("Ciudad, gasolinera, lugar…", "City, fuel, place…"));
+        etSearch.setHint(I18n.t("Ciudad, gasolinera, lugar...", "City, fuel, place..."));
         btnSearchGo.setText(I18n.t("IR", "GO"));
         for (int i = 0; i < SEARCH_CAT_IDS.length; i++) {
             catButtons[i].setText(getCategoryChipLabel(SEARCH_CAT_IDS[i]));
         }
-        btnFavAddHere.setText(I18n.t("+ GUARDAR AQUÍ", "+ SAVE HERE"));
+        btnFavAddHere.setText(I18n.t("+ GUARDAR AQUI", "+ SAVE HERE"));
         btnFavExport.setText(I18n.t("EXPORTAR GPX", "EXPORT GPX"));
         btnGpxRescan.setText(I18n.t("RECARGAR", "RESCAN"));
         btnMapsRescan.setText(I18n.t("ESCANEAR USB (.mbtiles)", "RESCAN USB (.mbtiles)"));
@@ -1215,14 +1232,14 @@ public final class MainActivity extends Activity implements
 
     private void updateGpxRecUi() {
         if (recorder.isRecording()) {
-            btnGpxRec.setText(I18n.t("■ DETENER Y GUARDAR", "■ STOP & SAVE"));
+            btnGpxRec.setText(I18n.t("STOP Y GUARDAR", "STOP & SAVE"));
             btnGpxRec.setBackgroundColor(COL_COPPER);
-            tvGpxRecInfo.setText(String.format(Locale.US, "● REC | %d pts | %s | %s",
+            tvGpxRecInfo.setText(String.format(Locale.US, "REC | %d pts | %s | %s",
                     recorder.getPointCount(),
                     GeoMath.formatDistance(recorder.getDistanceM(), useMiles),
                     GeoMath.formatDuration(recorder.getElapsedSec())));
         } else {
-            btnGpxRec.setText(I18n.t("● GRABAR RUTA", "● REC TRACK"));
+            btnGpxRec.setText(I18n.t("* GRABAR RUTA", "* REC TRACK"));
             btnGpxRec.setBackgroundColor(COL_RED);
             tvGpxRecInfo.setText(I18n.t(
                     "Listo para grabar .gpx (USB si permite escritura, si no local).",
@@ -1271,18 +1288,18 @@ public final class MainActivity extends Activity implements
             tvCenterSub.setText(GeoMath.formatDistance(distM, useMiles)
                     + " · ETA " + GeoMath.formatEta(distM, speedKmh)
                     + " · " + GeoMath.bearingToCardinal(brg));
-            btnCenterAction.setText("✕");
+            btnCenterAction.setText("X");
         } else if (recorder.isRecording()) {
             centerPill.setVisibility(View.VISIBLE);
             centerPill.setBackgroundDrawable(makeGlassBox(
                     effectiveNight ? Color.argb(218, 8, 13, 20) : Color.argb(232, 238, 244, 250),
                     COL_RED, 10f));
             arrowView.setAngleAndColor(0f, COL_RED);
-            tvCenterTitle.setText(I18n.t("● GRABANDO GPX", "● REC GPX"));
+            tvCenterTitle.setText(I18n.t("REC GPX", "REC GPX"));
             tvCenterSub.setTextColor(COL_RED);
             tvCenterSub.setText(GeoMath.formatDistance(recorder.getDistanceM(), useMiles)
                     + " · " + GeoMath.formatDuration(recorder.getElapsedSec()));
-            btnCenterAction.setText("■");
+            btnCenterAction.setText("STOP");
         } else {
             centerPill.setVisibility(View.GONE);
         }
@@ -1293,7 +1310,7 @@ public final class MainActivity extends Activity implements
             dotUsbMap.setBackgroundColor(COL_GREEN);
             double cLat = vehicleState.hasPosition() ? vehicleState.getEffectiveLat() : mapView.getCenterLat();
             double cLon = vehicleState.hasPosition() ? vehicleState.getEffectiveLon() : mapView.getCenterLon();
-            String mapShort = activeMap.name.length() > 18 ? activeMap.name.substring(0, 17) + "…" : activeMap.name;
+            String mapShort = activeMap.name.length() > 18 ? activeMap.name.substring(0, 17) + "..." : activeMap.name;
             tvBottomStatus.setText(mapShort + " · " + GeoMath.formatCoord(cLat, cLon) + " · " + clock);
         } else {
             dotUsbMap.setBackgroundColor(COL_AMBER);
@@ -1855,7 +1872,7 @@ public final class MainActivity extends Activity implements
             txtCol.setOrientation(LinearLayout.VERTICAL);
 
             TextView title = new TextView(this);
-            title.setText((isActive ? "● " : "") + mp.displayName);
+            title.setText((isActive ? "* " : "") + mp.displayName);
             title.setTextSize(12.5f);
             title.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
             title.setTextColor(isActive ? COL_CYAN : Color.rgb(240, 246, 252));

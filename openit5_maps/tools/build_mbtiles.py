@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import hashlib
 import json
 import math
 import os
@@ -56,6 +57,8 @@ PRESETS: Dict[str, Tuple[str, Tuple[float, float, float, float]]] = {
 }
 
 TILE_STYLES: Dict[str, str] = {
+    "esri_street": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+    "esri_topo": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
     "osm": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     "voyager": "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
     "dark": "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
@@ -402,18 +405,50 @@ def parse_bbox(text: str) -> Tuple[float, float, float, float]:
     return (min_lon, min_lat, max_lon, max_lat)
 
 
+def copy_pois_from(dst_conn: sqlite3.Connection, src_path: str) -> int:
+    init_pois_table(dst_conn)
+    src = sqlite3.connect(src_path)
+    try:
+        rows = src.execute("SELECT name, name_norm, category, lat, lon, extra FROM pois").fetchall()
+    finally:
+        src.close()
+    dst_conn.execute("DELETE FROM pois;")
+    if rows:
+        dst_conn.executemany(
+            "INSERT INTO pois (name, name_norm, category, lat, lon, extra) VALUES (?, ?, ?, ?, ?, ?);",
+            rows,
+        )
+    dst_conn.commit()
+    print(f"Copied {len(rows)} existing POIs from {src_path}.")
+    return len(rows)
+
+
+def detect_tile_format(blob: Optional[bytes], url_tpl: str) -> str:
+    if blob:
+        if blob[:3] == b"\xff\xd8\xff":
+            return "jpg"
+        if blob[:8] == b"\x89PNG\r\n\x1a\n":
+            return "png"
+    low = url_tpl.lower()
+    if ".jpg" in low or ".jpeg" in low:
+        return "jpg"
+    return "png"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="OpenIT5 Maps MBTiles + POI packager")
     parser.add_argument("--preset", choices=sorted(PRESETS.keys()), help="Built-in region preset")
     parser.add_argument("--bbox", type=parse_bbox, help="Custom bbox: min_lon,min_lat,max_lon,max_lat")
     parser.add_argument("--min-zoom", type=int, default=10, help="Minimum zoom level (default: 10)")
     parser.add_argument("--max-zoom", type=int, default=14, help="Maximum zoom level (default: 14)")
-    parser.add_argument("--style", choices=sorted(TILE_STYLES.keys()), default="voyager", help="Tile style")
+    parser.add_argument("--style", choices=sorted(TILE_STYLES.keys()), default="esri_street", help="Tile style")
     parser.add_argument("--tile-url", help="Custom {z}/{x}/{y} tile URL template")
     parser.add_argument("--name", help="Map pack display name in metadata")
     parser.add_argument("--workers", type=int, default=4, help="Download worker threads (default: 4)")
     parser.add_argument("--delay", type=float, default=0.05, help="Per-tile delay in seconds (default: 0.05)")
     parser.add_argument("--with-pois", action="store_true", help="Fetch and embed Overpass POIs table")
+    parser.add_argument("--clear-tiles", action="store_true", help="Delete existing tiles while preserving pois")
+    parser.add_argument("--copy-pois-from", help="Copy pois table from an existing .mbtiles file")
     parser.add_argument("--offline-demo-pack", action="store_true", help="Generate tiny synthetic offline demo .mbtiles")
     parser.add_argument("--out", required=True, help="Output .mbtiles file path")
     args = parser.parse_args()
@@ -440,6 +475,11 @@ def main() -> int:
     conn = sqlite3.connect(args.out)
     init_db(conn)
 
+    if args.clear_tiles:
+        conn.execute("DELETE FROM tiles;")
+        conn.commit()
+        print("Cleared existing tiles (pois preserved if present).")
+
     # Resume support: load existing tile keys
     existing = set(
         conn.execute("SELECT zoom_level, tile_column, tile_row FROM tiles").fetchall()
@@ -459,11 +499,14 @@ def main() -> int:
 
     total = len(jobs) + len(existing)
     print(f"Map: {map_name}")
-    print(f"BBox: {bbox} | Zoom: {min_zoom}..{max_zoom} | Tiles: {len(jobs)} to download ({len(existing)} cached)")
+    print(f"Style: {args.style} | BBox: {bbox} | Zoom: {min_zoom}..{max_zoom} | Tiles: {len(jobs)} to download ({len(existing)} cached)")
 
     db_lock = threading.Lock()
     done = 0
     failed = 0
+    sample_blob: Optional[bytes] = None
+    z12_count = 0
+    z12_hashes = set()
 
     def task(item: Tuple[int, int, int, int]) -> Tuple[int, int, int, Optional[bytes]]:
         z, x, y, tms_y = item
@@ -479,6 +522,18 @@ def main() -> int:
         for z, x, tms_y, blob in pool.map(task, jobs):
             done += 1
             if blob:
+                if sample_blob is None:
+                    sample_blob = blob
+                if z >= 12:
+                    z12_count += 1
+                    z12_hashes.add(hashlib.sha256(blob).hexdigest())
+                    if z12_count >= 30 and len(z12_hashes) < 3:
+                        conn.close()
+                        print(
+                            f"ERROR: Placeholder/watermark tiles detected ({len(z12_hashes)} unique hash(es) across {z12_count} zoom>=12 tiles). Aborting!",
+                            file=sys.stderr,
+                        )
+                        return 3
                 batch.append((z, x, tms_y, blob))
             else:
                 failed += 1
@@ -490,7 +545,7 @@ def main() -> int:
                     )
                     conn.commit()
                     batch.clear()
-            if done % 50 == 0 or done == len(jobs):
+            if done % 100 == 0 or done == len(jobs):
                 print(f"  Progress: {done}/{len(jobs)} (failed={failed})")
 
     if batch:
@@ -500,7 +555,12 @@ def main() -> int:
         )
         conn.commit()
 
-    fmt = "jpg" if (".jpg" in url_tpl.lower() or ".jpeg" in url_tpl.lower()) else "png"
+    if sample_blob is None:
+        row = conn.execute("SELECT tile_data FROM tiles LIMIT 1;").fetchone()
+        if row:
+            sample_blob = row[0]
+
+    fmt = detect_tile_format(sample_blob, url_tpl)
     write_metadata(
         conn,
         name=map_name,
@@ -511,12 +571,14 @@ def main() -> int:
         description=f"OpenIT5 Maps pack generated from {args.style}",
     )
 
-    if args.with_pois:
+    if args.copy_pois_from:
+        copy_pois_from(conn, args.copy_pois_from)
+    elif args.with_pois:
         fetch_and_store_pois(conn, bbox)
 
     finalize_db(conn)
     size_mb = os.path.getsize(args.out) / (1024.0 * 1024.0)
-    print(f"DONE: {args.out} ({total} total tiles, {size_mb:.2f} MB, failed={failed})")
+    print(f"DONE: {args.out} ({total} total tiles, fmt={fmt}, {size_mb:.2f} MB, failed={failed}, z12_unique={len(z12_hashes)})")
     return 0
 
 
