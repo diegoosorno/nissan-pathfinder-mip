@@ -21,6 +21,7 @@ $DexDir   = Join-Path $BuildDir "dex"
 $BtDir    = Join-Path $AndroidSdk "build-tools\34.0.0"
 $AndJar   = Join-Path $AndroidSdk "platforms\android-34\android.jar"
 $Javac    = Join-Path $JavaHome "bin\javac.exe"
+$Jar      = Join-Path $JavaHome "bin\jar.exe"
 $Keytool  = Join-Path $JavaHome "bin\keytool.exe"
 $Aapt     = Join-Path $BtDir "aapt.exe"
 $Zipalign = Join-Path $BtDir "zipalign.exe"
@@ -46,8 +47,10 @@ $javaFiles = @(Get-ChildItem (Join-Path $AppDir "src") -Recurse -Filter "*.java"
 if ($LASTEXITCODE -ne 0) { throw "javac falló" }
 
 Write-Host "== [2/6] d8 -> classes.dex (min-api 10) =="
-$classFiles = @(Get-ChildItem $ClsDir -Recurse -Filter "*.class" | ForEach-Object { $_.FullName })
-& $D8 --min-api 10 --lib $AndJar --output $DexDir @classFiles
+$classesJar = Join-Path $BuildDir "classes.jar"
+& $Jar cf $classesJar -C $ClsDir .
+if ($LASTEXITCODE -ne 0) { throw "jar falló" }
+& $D8 --min-api 10 --lib $AndJar --output $DexDir $classesJar
 if ($LASTEXITCODE -ne 0) { throw "d8 falló" }
 
 Write-Host "== [3/6] aapt package (versionCode=$vc) =="

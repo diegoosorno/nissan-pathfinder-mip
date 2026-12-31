@@ -45,6 +45,8 @@ public final class MapCanvasView extends View {
 
     private final Handler uiHandler;
     private final TileCache tileCache;
+    private final VectorTileCache vectorCache;
+    private final VectorTileRenderer vectorRenderer = new VectorTileRenderer();
     private final MapInteractionListener listener;
 
     private MbtilesReader mapReader = null;
@@ -143,6 +145,12 @@ public final class MapCanvasView extends View {
         this.uiHandler = uiHandler;
         this.listener = listener;
         this.tileCache = new TileCache(uiHandler, new Runnable() {
+            @Override
+            public void run() {
+                invalidate();
+            }
+        });
+        this.vectorCache = new VectorTileCache(uiHandler, new Runnable() {
             @Override
             public void run() {
                 invalidate();
@@ -264,6 +272,7 @@ public final class MapCanvasView extends View {
     public void setMapReader(MbtilesReader reader) {
         if (this.mapReader != reader) {
             this.tileCache.clear();
+            this.vectorCache.clear();
             this.mapReader = reader;
             invalidate();
         }
@@ -275,11 +284,13 @@ public final class MapCanvasView extends View {
 
     public void clearTileCache() {
         tileCache.clear();
+        vectorCache.clear();
     }
 
     public void shutdown() {
         uiHandler.removeCallbacks(longPressRunnable);
         tileCache.shutdown();
+        vectorCache.shutdown();
     }
 
     public void setNightMode(boolean night) {
@@ -526,15 +537,36 @@ public final class MapCanvasView extends View {
         // Draw tactical graticule behind / around tiles
         drawGraticule(canvas, w, h, ax, ay, rotDeg);
 
-        // Draw raster MBTiles layer
+        // Draw base map layer (Vector MVT or Raster MBTiles)
+        boolean drewVector = false;
         if (mapReader != null && mapReader.isOpen()) {
-            canvas.save();
-            canvas.translate(ax, ay);
-            if (Math.abs(rotDeg) > 0.05f) {
-                canvas.rotate(rotDeg);
+            if (mapReader.isVector) {
+                drewVector = true;
+                canvas.save();
+                canvas.translate(ax, ay);
+                if (Math.abs(rotDeg) > 0.05f) {
+                    canvas.rotate(rotDeg);
+                }
+                vectorRenderer.drawGeometry(
+                        canvas, vectorCache, mapReader,
+                        centerLat, centerLon, zoom,
+                        w, h, ax, ay, headingUp, nightMode);
+                canvas.restore();
+                // Always-upright screen-space city names, shields & street labels
+                vectorRenderer.drawLabels(
+                        canvas, zoom, w, h, ax, ay, rotDeg, nightMode);
+            } else {
+                canvas.save();
+                canvas.translate(ax, ay);
+                if (Math.abs(rotDeg) > 0.05f) {
+                    canvas.rotate(rotDeg);
+                }
+                drawTiles(canvas, w, h, ax, ay);
+                canvas.restore();
             }
-            drawTiles(canvas, w, h, ax, ay);
-            canvas.restore();
+        }
+        if (drewVector) {
+            // Keep graticule subtle or skipped when vector polygons cover the viewport
         }
 
         // Vector overlays (GPX, live recording, guidance, favorites, dropped pin, vehicle)

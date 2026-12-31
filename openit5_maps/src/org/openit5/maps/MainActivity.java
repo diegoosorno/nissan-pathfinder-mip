@@ -1546,7 +1546,9 @@ public final class MainActivity extends Activity implements
         savePrefs();
         renderMapsList();
         updateAllHud();
-        showToast(I18n.t("Mapa: ", "Map: ") + next.name + " (Z" + next.minZoom + "-" + next.maxZoom + ")");
+        showToast(I18n.t("Mapa: ", "Map: ") + next.name
+                + (next.isVector ? " [VEC]" : "")
+                + " (Z" + next.minZoom + "-" + next.maxZoom + ")");
     }
 
     private void closeActiveMap() {
@@ -1881,7 +1883,9 @@ public final class MainActivity extends Activity implements
 
             float mb = mp.sizeBytes / (1024f * 1024f);
             String extra = isActive && activeMap != null
-                    ? (" · Z" + activeMap.minZoom + "-" + activeMap.maxZoom + (activeMap.hasPoisTable ? " · POIs" : ""))
+                    ? ((activeMap.isVector ? " [VEC]" : " [RAS]")
+                            + " · Z" + activeMap.minZoom + "-" + activeMap.maxZoom
+                            + (activeMap.hasPoisTable ? " · POIs" : ""))
                     : "";
             TextView sub = new TextView(this);
             sub.setText(String.format(Locale.US, "%.1f MB%s · %s", mb, extra, mp.mountRoot));

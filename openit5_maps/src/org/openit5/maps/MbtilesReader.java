@@ -18,6 +18,7 @@ public final class MbtilesReader {
 
     public String name = "";
     public String format = "png";
+    public boolean isVector = false;
     public String description = "";
     public boolean isXyzScheme = false;
     public int minZoom = 0;
@@ -148,6 +149,35 @@ public final class MbtilesReader {
         }
         if (centerZoom < minZoom) centerZoom = minZoom;
         if (centerZoom > maxZoom) centerZoom = maxZoom;
+        detectVectorFormat();
+    }
+
+    private void detectVectorFormat() {
+        String f = format != null ? format.trim().toLowerCase() : "";
+        if (f.equals("pbf") || f.equals("mvt") || f.equals("protobuf")) {
+            isVector = true;
+            return;
+        }
+        Cursor c = null;
+        try {
+            c = db.rawQuery("SELECT tile_data FROM tiles LIMIT 1", null);
+            if (c != null && c.moveToFirst()) {
+                byte[] b = c.getBlob(0);
+                if (b != null && b.length >= 2) {
+                    int b0 = b[0] & 0xFF;
+                    int b1 = b[1] & 0xFF;
+                    // GZIP magic (0x1f 0x8b) or raw MVT protobuf Layer field (0x1a)
+                    if ((b0 == 0x1F && b1 == 0x8B) || b0 == 0x1A) {
+                        isVector = true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (c != null) {
+                try { c.close(); } catch (Throwable ignored) {}
+            }
+        }
     }
 
     private void checkPoisTable() {

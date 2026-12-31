@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import gzip
 import hashlib
 import json
 import math
@@ -57,6 +58,7 @@ PRESETS: Dict[str, Tuple[str, Tuple[float, float, float, float]]] = {
 }
 
 TILE_STYLES: Dict[str, str] = {
+    "openfreemap": "OPENFREEMAP_TILEJSON",
     "esri_street": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
     "esri_topo": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
     "osm": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -64,6 +66,12 @@ TILE_STYLES: Dict[str, str] = {
     "dark": "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
     "topo": "https://tile.opentopomap.org/{z}/{x}/{y}.png",
 }
+
+UNION_PRESETS: Dict[str, List[str]] = {
+    "centro_mx": ["cdmx", "morelos", "edomex", "hidalgo", "puebla_estado"],
+}
+
+OPENFREEMAP_TILEJSON_URL = "https://tiles.openfreemap.org/planet"
 
 OVERPASS_URLS: List[str] = [
     "https://overpass-api.de/api/interpreter",
@@ -405,50 +413,101 @@ def parse_bbox(text: str) -> Tuple[float, float, float, float]:
     return (min_lon, min_lat, max_lon, max_lat)
 
 
-def copy_pois_from(dst_conn: sqlite3.Connection, src_path: str) -> int:
+def resolve_openfreemap_url() -> str:
+    req = urllib.request.Request(OPENFREEMAP_TILEJSON_URL, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        tj = json.loads(resp.read().decode("utf-8"))
+    tiles = tj.get("tiles") or []
+    if not tiles:
+        raise RuntimeError("OpenFreeMap TileJSON did not contain a tiles URL")
+    return tiles[0]
+
+
+def copy_pois_from(dst_conn: sqlite3.Connection, src_spec: str) -> int:
     init_pois_table(dst_conn)
-    src = sqlite3.connect(src_path)
-    try:
-        rows = src.execute("SELECT name, name_norm, category, lat, lon, extra FROM pois").fetchall()
-    finally:
-        src.close()
+    paths = [p.strip() for p in src_spec.split(",") if p.strip()]
+    dedupe = set()
+    merged = []
+    for src_path in paths:
+        if not os.path.exists(src_path):
+            print(f"WARNING: POI source not found: {src_path}", file=sys.stderr)
+            continue
+        src = sqlite3.connect(src_path)
+        try:
+            rows = src.execute("SELECT name, name_norm, category, lat, lon, extra FROM pois").fetchall()
+        finally:
+            src.close()
+        for r in rows:
+            key = (r[1], round(float(r[3]), 4), round(float(r[4]), 4))
+            if key not in dedupe:
+                dedupe.add(key)
+                merged.append(r)
     dst_conn.execute("DELETE FROM pois;")
-    if rows:
+    if merged:
         dst_conn.executemany(
             "INSERT INTO pois (name, name_norm, category, lat, lon, extra) VALUES (?, ?, ?, ?, ?, ?);",
-            rows,
+            merged,
         )
     dst_conn.commit()
-    print(f"Copied {len(rows)} existing POIs from {src_path}.")
-    return len(rows)
+    print(f"Merged {len(merged)} unique POIs from {len(paths)} source(s).")
+    return len(merged)
 
 
 def detect_tile_format(blob: Optional[bytes], url_tpl: str) -> str:
+    low = url_tpl.lower()
+    if ".pbf" in low or ".mvt" in low or url_tpl == "OPENFREEMAP_TILEJSON":
+        return "pbf"
     if blob:
+        if blob[:2] == b"\x1f\x8b":
+            return "pbf"
         if blob[:3] == b"\xff\xd8\xff":
             return "jpg"
         if blob[:8] == b"\x89PNG\r\n\x1a\n":
             return "png"
-    low = url_tpl.lower()
     if ".jpg" in low or ".jpeg" in low:
         return "jpg"
     return "png"
 
 
+def tiles_for_bbox(bbox: Tuple[float, float, float, float], zmin: int, zmax: int) -> set:
+    out = set()
+    for z in range(zmin, zmax + 1):
+        x0 = lon_to_tile_x(bbox[0], z)
+        x1 = lon_to_tile_x(bbox[2], z)
+        y0 = lat_to_tile_y(bbox[3], z)
+        y1 = lat_to_tile_y(bbox[1], z)
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                out.add((z, x, y))
+    return out
+
+
+def union_bboxes(bboxes: List[Tuple[float, float, float, float]]) -> Tuple[float, float, float, float]:
+    return (
+        min(b[0] for b in bboxes),
+        min(b[1] for b in bboxes),
+        max(b[2] for b in bboxes),
+        max(b[3] for b in bboxes),
+    )
+
+
 def main() -> int:
+    all_preset_choices = sorted(list(PRESETS.keys()) + list(UNION_PRESETS.keys()))
     parser = argparse.ArgumentParser(description="OpenIT5 Maps MBTiles + POI packager")
-    parser.add_argument("--preset", choices=sorted(PRESETS.keys()), help="Built-in region preset")
+    parser.add_argument("--preset", choices=all_preset_choices, help="Built-in region or union preset (e.g. centro_mx)")
+    parser.add_argument("--boost-presets", help="Comma-separated presets to download up to --boost-zoom")
+    parser.add_argument("--boost-zoom", type=int, default=14, help="Max zoom for --boost-presets (default: 14)")
     parser.add_argument("--bbox", type=parse_bbox, help="Custom bbox: min_lon,min_lat,max_lon,max_lat")
     parser.add_argument("--min-zoom", type=int, default=10, help="Minimum zoom level (default: 10)")
     parser.add_argument("--max-zoom", type=int, default=14, help="Maximum zoom level (default: 14)")
-    parser.add_argument("--style", choices=sorted(TILE_STYLES.keys()), default="esri_street", help="Tile style")
+    parser.add_argument("--style", choices=sorted(TILE_STYLES.keys()), default="openfreemap", help="Tile style")
     parser.add_argument("--tile-url", help="Custom {z}/{x}/{y} tile URL template")
     parser.add_argument("--name", help="Map pack display name in metadata")
     parser.add_argument("--workers", type=int, default=4, help="Download worker threads (default: 4)")
     parser.add_argument("--delay", type=float, default=0.05, help="Per-tile delay in seconds (default: 0.05)")
     parser.add_argument("--with-pois", action="store_true", help="Fetch and embed Overpass POIs table")
     parser.add_argument("--clear-tiles", action="store_true", help="Delete existing tiles while preserving pois")
-    parser.add_argument("--copy-pois-from", help="Copy pois table from an existing .mbtiles file")
+    parser.add_argument("--copy-pois-from", help="Comma-separated source .mbtiles paths to merge pois from")
     parser.add_argument("--offline-demo-pack", action="store_true", help="Generate tiny synthetic offline demo .mbtiles")
     parser.add_argument("--out", required=True, help="Output .mbtiles file path")
     args = parser.parse_args()
@@ -457,19 +516,44 @@ def main() -> int:
         build_offline_demo_pack(args.out)
         return 0
 
+    min_zoom = max(0, min(18, args.min_zoom))
+    max_zoom = max(min_zoom, min(18, args.max_zoom))
+
+    wanted_xyz = set()
     if args.preset:
-        preset_name, bbox = PRESETS[args.preset]
-        map_name = args.name or f"{preset_name} ({args.style})"
+        if args.preset in UNION_PRESETS:
+            sub_names = UNION_PRESETS[args.preset]
+            sub_bboxes = [PRESETS[sn][1] for sn in sub_names]
+            bbox = union_bboxes(sub_bboxes)
+            map_name = args.name or f"{args.preset} ({args.style})"
+            for sb in sub_bboxes:
+                wanted_xyz |= tiles_for_bbox(sb, min_zoom, max_zoom)
+        else:
+            preset_name, bbox = PRESETS[args.preset]
+            map_name = args.name or f"{preset_name} ({args.style})"
+            wanted_xyz |= tiles_for_bbox(bbox, min_zoom, max_zoom)
     elif args.bbox:
         bbox = args.bbox
         map_name = args.name or "OpenIT5 Custom Map"
+        wanted_xyz |= tiles_for_bbox(bbox, min_zoom, max_zoom)
     else:
         parser.error("Provide --preset, --bbox, or --offline-demo-pack")
         return 2
 
-    min_zoom = max(0, min(18, args.min_zoom))
-    max_zoom = max(min_zoom, min(18, args.max_zoom))
+    effective_max_zoom = max_zoom
+    if args.boost_presets:
+        bz = max(max_zoom, min(18, args.boost_zoom))
+        for bp in [s.strip() for s in args.boost_presets.split(",") if s.strip()]:
+            if bp not in PRESETS:
+                parser.error(f"Unknown boost preset: {bp}")
+            wanted_xyz |= tiles_for_bbox(PRESETS[bp][1], max_zoom + 1, bz)
+            effective_max_zoom = max(effective_max_zoom, bz)
+
     url_tpl = args.tile_url or TILE_STYLES[args.style]
+    is_vector = (args.style == "openfreemap") or (".pbf" in url_tpl.lower()) or (".mvt" in url_tpl.lower())
+    if url_tpl == "OPENFREEMAP_TILEJSON":
+        url_tpl = resolve_openfreemap_url()
+        print(f"Resolved OpenFreeMap URL: {url_tpl}")
 
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     conn = sqlite3.connect(args.out)
@@ -486,20 +570,14 @@ def main() -> int:
     )
 
     jobs: List[Tuple[int, int, int, int]] = []
-    for z in range(min_zoom, max_zoom + 1):
-        x0 = lon_to_tile_x(bbox[0], z)
-        x1 = lon_to_tile_x(bbox[2], z)
-        y0 = lat_to_tile_y(bbox[3], z)
-        y1 = lat_to_tile_y(bbox[1], z)
-        for y in range(y0, y1 + 1):
-            tms_y = xyz_to_tms_y(z, y)
-            for x in range(x0, x1 + 1):
-                if (z, x, tms_y) not in existing:
-                    jobs.append((z, x, y, tms_y))
+    for (z, x, y) in sorted(wanted_xyz):
+        tms_y = xyz_to_tms_y(z, y)
+        if (z, x, tms_y) not in existing:
+            jobs.append((z, x, y, tms_y))
 
     total = len(jobs) + len(existing)
     print(f"Map: {map_name}")
-    print(f"Style: {args.style} | BBox: {bbox} | Zoom: {min_zoom}..{max_zoom} | Tiles: {len(jobs)} to download ({len(existing)} cached)")
+    print(f"Style: {args.style} | Vector: {is_vector} | Zoom: {min_zoom}..{effective_max_zoom} | Tiles: {len(jobs)} to download ({len(existing)} cached)")
 
     db_lock = threading.Lock()
     done = 0
@@ -515,6 +593,8 @@ def main() -> int:
         sub = "abcd"[(x + y) & 3]
         url = url_tpl.format(s=sub, z=z, x=x, y=y)
         blob = download_tile(url)
+        if blob and is_vector and blob[:2] != b"\x1f\x8b":
+            blob = gzip.compress(blob, compresslevel=6)
         return (z, x, tms_y, blob)
 
     batch: List[Tuple[int, int, int, bytes]] = []
@@ -537,7 +617,7 @@ def main() -> int:
                 batch.append((z, x, tms_y, blob))
             else:
                 failed += 1
-            if len(batch) >= 50:
+            if len(batch) >= 100:
                 with db_lock:
                     conn.executemany(
                         "INSERT OR REPLACE INTO tiles (zoom_level, tile_column, tile_row, tile_data) VALUES (?, ?, ?, ?);",
@@ -545,7 +625,7 @@ def main() -> int:
                     )
                     conn.commit()
                     batch.clear()
-            if done % 100 == 0 or done == len(jobs):
+            if done % 250 == 0 or done == len(jobs):
                 print(f"  Progress: {done}/{len(jobs)} (failed={failed})")
 
     if batch:
@@ -560,14 +640,14 @@ def main() -> int:
         if row:
             sample_blob = row[0]
 
-    fmt = detect_tile_format(sample_blob, url_tpl)
+    fmt = "pbf" if is_vector else detect_tile_format(sample_blob, url_tpl)
     write_metadata(
         conn,
         name=map_name,
         fmt=fmt,
         bbox=bbox,
         min_zoom=min_zoom,
-        max_zoom=max_zoom,
+        max_zoom=effective_max_zoom,
         description=f"OpenIT5 Maps pack generated from {args.style}",
     )
 

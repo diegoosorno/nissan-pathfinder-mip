@@ -1,6 +1,6 @@
-# OpenIT5 Maps (`org.openit5.maps`, v1.0)
+# OpenIT5 Maps (`org.openit5.maps`, v1.1)
 
-Offline moving-map navigator for **Nissan & Infiniti IT Gen 5** (Clarion / `DENSO_SD`, Android 2.3.7 / API 10, `800×480` WVGA, Intel Atom `x86`). Reads **`.mbtiles`**, offline **POIs**, and **`.gpx`** tracks directly from a **FAT32 USB flash drive** with **zero map storage copied into `/data`**.
+Offline moving-map navigator for **Nissan & Infiniti IT Gen 5** (Clarion / `DENSO_SD`, Android 2.3.7 / API 10, `800×480` WVGA, Intel Atom `x86`). Supports **both Vector MVT (`format=pbf`, OpenMapTiles schema)** and **Raster (`png`/`jpg`)** `.mbtiles` packs read directly from a **FAT32 USB flash drive** with **zero map storage copied into `/data`**.
 
 Styled in *Timeless Japanese Futurism* (obsidian, ice cyan, and *Akatsuki* copper) with automatic Spanish/English localization matching the vehicle's system language.
 
@@ -8,7 +8,8 @@ Styled in *Timeless Japanese Futurism* (obsidian, ice cyan, and *Akatsuki* coppe
 
 ## Features
 
-- **Direct FAT32 USB MBTiles reader** (`OPEN_READONLY | NO_LOCALIZED_COLLATORS`, `RGB_565` 48-tile LRU cache tuned for the 64 MB Dalvik heap, parent-zoom fallback `z-1..z-4`).
+- **Pure-Java Vector MVT Engine (`format=pbf`):** crisp anti-aliased streets up to Z18, native *Timeless Japanese Futurism* Day/Night palettes (no harsh image inversion), highway shields, parks/water/buildings, and **always-upright screen-space labels** even in Heading-Up mode (`[VEC]` badge).
+- **Direct FAT32 USB MBTiles reader** (`OPEN_READONLY | NO_LOCALIZED_COLLATORS`, `RGB_565` 48-tile raster LRU + 36-tile vector LRU tuned for the 64 MB Dalvik heap, parent-zoom fallback).
 - **Native `"ivi"` GPS + Live CAN-bus HUD** — displays vehicle speed (`TYPE_VEHICLE_SPEED = 17`), gear selector (`TYPE_GEAR_POSITION = 22`), distance to empty (`TYPE_DISTANCE_TO_EMPTY = 18`), and automatic Day/Night switching from headlights (`TYPE_ILLUMI = 27`).
 - **Heading-Up & North-Up modes** with rotation-aware touch panning, double-tap zoom, pinch zoom, optional speed-based auto-zoom, and automotive dark `ColorMatrixColorFilter` for bright day tiles at night.
 - **Offline Search (POIs + Cities)** — searches embedded `pois` table inside the active `.mbtiles`, standalone USB `*.pois.db` files, and a built-in gazetteer of ~65 major MX / US / CA cities.
@@ -46,15 +47,18 @@ Requires only Python 3 (zero external pip packages):
 # Generate a synthetic offline demo pack (no internet required)
 python openit5_maps\tools\build_mbtiles.py --offline-demo-pack --out demo_cdmx.mbtiles
 
-# Download a preset city or state with embedded Overpass POIs
+# Build a seamless 5-state Central Mexico VECTOR pack (OpenFreeMap MVT, gzipped)
+python openit5_maps\tools\build_mbtiles.py --preset centro_mx --min-zoom 6 --max-zoom 13 --boost-presets cdmx,morelos --boost-zoom 14 --style openfreemap --name "Centro MX Vector" --out centro_mx_vector.mbtiles
+
+# Download a preset city or state with embedded Overpass POIs (raster Esri Street)
 python openit5_maps\tools\build_mbtiles.py --preset cdmx --min-zoom 8 --max-zoom 15 --style esri_street --with-pois --out cdmx.mbtiles
 
 # Download a custom bounding box (min_lon,min_lat,max_lon,max_lat)
 python openit5_maps\tools\build_mbtiles.py --bbox -99.35,19.25,-98.95,19.60 --min-zoom 11 --max-zoom 14 --name "CDMX Custom" --out cdmx_custom.mbtiles
 ```
 
-Available presets: `cdmx`, `morelos`, `edomex`, `hidalgo`, `puebla_estado`, `guadalajara`, `monterrey`, `queretaro`, `puebla`, `cancun`, `mexico_base`, `austin`, `houston`, `los_angeles`, `san_diego`.  
-Available styles: `esri_street`, `esri_topo`, `osm`, `voyager`, `dark`, `topo`, or custom `--tile-url`.
+Available presets: `centro_mx` (union of all 5 states), `cdmx`, `morelos`, `edomex`, `hidalgo`, `puebla_estado`, `guadalajara`, `monterrey`, `queretaro`, `puebla`, `cancun`, `mexico_base`, `austin`, `houston`, `los_angeles`, `san_diego`.  
+Available styles: `openfreemap` (vector MVT, recommended), `esri_street`, `esri_topo`, `osm`, `voyager`, `dark`, `topo`, or custom `--tile-url`.
 
 ---
 
